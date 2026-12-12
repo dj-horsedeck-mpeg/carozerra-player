@@ -94,6 +94,12 @@ If you want to use **only the Carozerra faceplate** on your desktop **without ha
 
 > **Do I have to re-login every 180 days?** No—Spotify PKCE automatically refreshes your 1-hour access token silently using your locally saved `refresh_token` (`%APPDATA%\carozerra-player\kv-store.json`), so you keep a permanent Spotify Premium connection unless you manually revoke the app. Your VMP signature stays valid for over 3 years (~1,300+ days).
 
+### 6. Using the Faceplate (`OPEN` → Clip Gallery → `Library` → Spotify Playlists)
+1. Click the **`OPEN`** button near the top-right of the Pioneer faceplate (or press **`G`**) to expand the drawer onto **Clip Gallery**:
+   - At first, it displays all available Pioneer OEL `.lkd` animations so you can preview them and pin your 6 favorites directly to physical faceplate preset buttons **`1`–`6`**.
+2. Click the **`Library (L)`** tab at the top-left of that drawer (or press **`L`** / click **`ENT`** on the faceplate directly) to display your music sources (**Local / iTunes**, **Spotify (Premium)**, **Apple Music**, etc.).
+3. Click **`Spotify (Premium)`**—once your Spotify connection is set up (Step 3), your Spotify playlists and Liked Songs will appear right inside the drawer ready to play or **Import to Local**.
+
 ---
 
 ## Pioneer Faceplate Controls
