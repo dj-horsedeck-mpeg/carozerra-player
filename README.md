@@ -126,10 +126,11 @@ pnpm -r lint
 pnpm -r test
 ```
 
-## Roadmap: Next Phases
-See [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) for the full plan:
-- **Phase 3 (iOS & Android + Companion Server):** Expo / React Native (`react-native-nitro-player`) app with Portrait Library + Landscape Pioneer Faceplate dashboard mode, iOS `MPMediaLibrary` / Android `MediaStore` local iTunes support, and the optional Hono/SQLite OpenSubsonic companion server.
-- **Phase 4 (Apple CarPlay & Android Auto):** CarPlay-compliant `CPTabBarTemplate` / `CPListTemplate` (`500`-row `A–Z` buckets) / `CPNowPlayingTemplate` (reserving the interactive Pioneer faceplate for Landscape Dashboard & Android head-unit fullscreen modes).
+## Roadmap: What's Coming Next
+See [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) for the full technical roadmap—here is what is up next:
+- **1-Click Windows `.exe` Installer (Up Next):** We're actively working on packaging a simple Windows `.exe` installer so anyone—especially less tech-savvy folks who just want to enjoy the Pioneer faceplate—can download, install, and start playing music without touching Node.js, PowerShell, or Python.
+- **iOS & Android Mobile App + Optional Home Server (Phase 3):** Bringing the player to phones with a portrait library view, a landscape dashboard Pioneer faceplate mode, synced iOS/Android iTunes & local music support, and an optional companion server for home libraries.
+- **Apple CarPlay & Android Auto (Phase 4):** Clean in-car browsing and Now Playing integration following Apple CarPlay and Android Auto guidelines (while keeping the full interactive Pioneer faceplate on desktop, phone dashboard mounts, and Android head units).
 
 ---
 
