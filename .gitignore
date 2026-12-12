@@ -1,0 +1,11 @@
+references/
+node_modules/
+dist/
+release/
+build/
+out/
+.env
+apps/desktop/local-assets/
+*.png
+!docs/**/*.png
+!assets/**/*.png

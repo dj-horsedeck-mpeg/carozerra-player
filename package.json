@@ -1,0 +1,25 @@
+{
+  "name": "carozerra-player",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "build:desktop": "pnpm --filter @carozerra/desktop build",
+    "dev:desktop": "pnpm --filter @carozerra/desktop dev",
+    "desktop:shortcut": "pnpm --filter @carozerra/desktop shortcut"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.24.0",
+    "eslint": "^9.24.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.29.0",
+    "vitest": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

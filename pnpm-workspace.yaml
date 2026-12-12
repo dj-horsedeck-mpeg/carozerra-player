@@ -1,0 +1,7 @@
+packages:
+  - "packages/*"
+  - "apps/desktop"
+
+allowBuilds:
+  electron: true
+  esbuild: true
