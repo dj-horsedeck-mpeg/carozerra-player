@@ -2,7 +2,7 @@
 
 A cross-platform retro Pioneer DEH-P7600MP OEL car-stereo music player unifying local/iTunes libraries, Spotify, Apple Music, and YouTube Music behind a single `MusicSourceProvider` and `QueueEngine` architecture.
 
-![Carozerra Player Store SVG Faceplate](./docs/images/faceplate-store.png)
+![Carozerra Player Desktop Preview](./docs/images/carozerra-desktop-preview.png)
 
 > **Build Flavors:** The repository ships an MIT-licensed vector SVG faceplate and 6 original procedural 60-frame `.lkd` clips by default (`BUILD_FLAVOR=store`). You can also import your own custom PNG/WebP faceplate skins and `.lkd` animations directly in the UI, or locally stage upstream `carozerra` assets into gitignored folders when building `BUILD_FLAVOR=personal`.
 
