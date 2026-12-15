@@ -201,14 +201,13 @@ Every endpoint responds under `/rest/<endpoint>` and `/rest/<endpoint>.view` in 
 ### Completed: Phases 1–2 (Desktop MVP & Sources)
 - Monorepo, `.lkd` decoder, MIT SVG faceplate + OEL renderer, Local/iTunes provider, Spotify PKCE + Widevine/Connect + rate limiter, Apple MusicKit JS, and `BUILD_FLAVOR` build gating.
 
-### Up Next: Phase 2.5 — 1-Click Windows `.exe` Installer & First-Run Setup Wizard
-- **Deliverables:**
-  - Add `electron-builder` NSIS 1-click installer + optional Portable `.exe` config (`apps/desktop/electron-builder.yml`) with `en-US` locale pruning + LZMA max compression (~95–120 MB target).
-  - Build in-app **First-Run Setup Wizard** (Local/iTunes 1-click scan, 1-click copy `http://127.0.0.1:43821/callback`, Spotify Client ID setup, custom skin/clip drop zone).
-  - Add `.github/workflows/release-desktop.yml` building `BUILD_FLAVOR=store`, running `--selftest`, optional `EVS_*` VMP signing hook, SignPath.io readiness, and publishing SHA-256 checksums.
-- **Exit Criteria:** A non-technical Windows user downloads one `.exe` from GitHub Releases, installs in one click without Node/Python/PowerShell, completes the in-app wizard, and plays Local/iTunes + Spotify music immediately.
+### Completed: Phase 2.5 — 1-Click Windows `.exe` Installer & First-Run Setup Wizard
+- **Delivered:**
+  - Configured `electron-builder` NSIS 1-click installer (`apps/desktop/electron-builder.yml`) with `en-US` locale pruning + LZMA max compression (`Carozerra-Setup-0.1.0-x64.exe`, ~107.8 MB, `SHA256SUMS.txt`).
+  - Built in-app **First-Run Setup Wizard** (Local/iTunes 1-click scan, 1-click copy `http://127.0.0.1:43821/callback`, Spotify Client ID setup + automatic Spotify Connect fallback, and 1-click Pioneer skin/clip pack downloader & drop zone).
+  - Added `.github/workflows/release.yml` building `BUILD_FLAVOR=store`, running `--selftest`, optional `EVS_*` VMP signing hook, and publishing `Carozerra-Setup-*-x64.exe` + `SHA256SUMS.txt` to GitHub Releases.
 
-### Phase 3A — OpenSubsonic `1.16.1` Client & Shared Companion Server (`apps/companion`)
+### Up Next: Phase 3A — OpenSubsonic `1.16.1` Client & Shared Companion Server (`apps/companion`)
 - **Deliverables:**
   - **3A.1:** Replace `SubsonicProviderStub` in `packages/core` with full `SubsonicProvider` (`u/t/s` + `apiKey`, LAN/WAN `localURL` failover, `stream` raw/transcode negotiation, `getLyricsBySongId` + LRCLIB, offline writeback queue). Test immediately against Navidrome/Aurral.
   - **3A.2:** Build `apps/companion` (Hono + SQLite OpenSubsonic `1.16.1` server): exposes Local/iTunes libraries, `ffmpeg`/`music-metadata` verification, `stream`/`download`/`getCoverArt`, `getLyricsBySongId`, `savePlayQueue`/`getPlayQueue`, and optional `personal`-mode Spotify Free/YTM resolvers.

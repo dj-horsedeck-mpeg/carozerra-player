@@ -26,7 +26,7 @@
 
 ## Quick Start: 1-Click Windows `.exe` Installer (No Coding Tools Needed)
 
-1. Download **`Carozerra-Setup-<version>-x64.exe`** from [**GitHub Releases**](https://github.com/dj-horsedeck-mpeg/carozerra-player/releases) *(no Node.js, Python, or PowerShell required)*.
+1. Download **`Carozerra-Setup-0.1.0-x64.exe`** (or latest) from [**GitHub Releases**](https://github.com/dj-horsedeck-mpeg/carozerra-player/releases/latest) *(no Node.js, Python, or PowerShell required)*.
    - Optional checksum verification in PowerShell:
      ```powershell
      Get-FileHash .\Carozerra-Setup-*-x64.exe -Algorithm SHA256
@@ -139,11 +139,18 @@ pnpm -r lint
 pnpm -r test
 ```
 
-## Roadmap: What's Coming Next
-See [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) for the full technical roadmap—here is what is completed and what is next:
-- **1-Click Windows `.exe` Installer & Setup Wizard (Phase 2.5 — Complete):** Packaged `BUILD_FLAVOR=store` NSIS installer (`Carozerra-Setup-<version>-x64.exe`), SHA-256 checksums, automated GitHub Actions releases, and in-app Setup Wizard with 1-click Pioneer skin/clip pack installation.
-- **iOS & Android Mobile App + Optional Home Server (Phase 3):** Bringing the player to phones with a portrait library view, a landscape dashboard Pioneer faceplate mode, synced iOS/Android iTunes & local music support, and an optional companion server for home libraries.
-- **Apple CarPlay & Android Auto (Phase 4):** Clean in-car browsing and Now Playing integration following Apple CarPlay and Android Auto guidelines (while keeping the full interactive Pioneer faceplate on desktop, phone dashboard mounts, and Android head units).
+## Roadmap
+See [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) for the full technical architecture and specs:
+
+### Completed
+- **Phases 1–2 — Desktop Player MVP & Sources:** `.lkd` animation decoder (all 83 Pioneer clip sizes), MIT vector SVG faceplate + 256×64 OEL HUD renderer, Local/iTunes Music + `Library.xml`, Spotify Premium PKCE + rate limiter/cache + Widevine/Connect, Apple MusicKit JS, `RDM` Fisher-Yates shuffle, and `BUILD_FLAVOR` isolation.
+- **Phase 2.5 — 1-Click Windows `.exe` Installer & First-Run Setup Wizard:** Compact `BUILD_FLAVOR=store` NSIS installer (`Carozerra-Setup-0.1.0-x64.exe`, ~108 MB), `SHA256SUMS.txt`, automated GitHub Actions release pipeline ([`.github/workflows/release.yml`](./.github/workflows/release.yml)), and guided Setup Wizard with 1-click Pioneer faceplate/clip pack installation.
+
+### Up Next
+- **Phase 3A — OpenSubsonic `1.16.1` Client & Companion Server (`apps/companion`):** `SubsonicProvider` for Navidrome/Aurral servers plus an optional self-hosted Hono + SQLite OpenSubsonic `1.16.1` server sharing Local/iTunes libraries across Desktop and Mobile.
+- **Phase 3B — iOS & Android Mobile App (`apps/mobile`):** Portrait library view + landscape dashboard Pioneer faceplate mode, background/lock-screen playback, and offline audio caching.
+- **Phase 4 — Apple CarPlay & Android Auto:** CarPlay `CPTabBarTemplate` / `CPListTemplate` / `CPNowPlayingTemplate` integration, Android Auto `MediaBrowserService`, and App Store / Play Store `BUILD_FLAVOR=store` builds.
+- **Phase 5 — Custom Skins, Synced Lyrics & Cross-Platform Installers:** `.lrc` + LRCLIB synced lyrics on the OEL `TEXT` ticker, community skin-pack manifests, and macOS/Linux installers (`.dmg`, `.AppImage`, `.deb`).
 
 ---
 
