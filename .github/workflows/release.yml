@@ -19,7 +19,7 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 12
+          version: "12"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -39,14 +39,26 @@ jobs:
       - name: Unit tests
         run: pnpm -r test -- --reporter=dot
 
+      - name: Check optional castLabs EVS secrets
+        id: evs
+        env:
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+        run: |
+          if ($env:EVS_ACCOUNT_NAME -and $env:EVS_PASSWD) {
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+
       - name: Setup castLabs EVS (optional)
-        if: ${{ secrets.EVS_ACCOUNT_NAME != '' && secrets.EVS_PASSWD != '' }}
+        if: steps.evs.outputs.enabled == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install castlabs-evs (optional)
-        if: ${{ secrets.EVS_ACCOUNT_NAME != '' && secrets.EVS_PASSWD != '' }}
+        if: steps.evs.outputs.enabled == 'true'
         run: python -m pip install --upgrade pip castlabs-evs
 
       - name: Build Windows NSIS installer (BUILD_FLAVOR=store)
