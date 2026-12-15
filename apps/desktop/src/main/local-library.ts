@@ -162,14 +162,25 @@ export class LocalLibraryService {
 
   async stopHttpServer(): Promise<void> {
     if (!this.server) return;
-    await new Promise<void>((resolve) => this.server!.close(() => resolve()));
+    const srv = this.server;
     this.server = null;
+    await new Promise<void>((resolve) => {
+      srv.close(() => resolve());
+      srv.closeAllConnections?.();
+    });
   }
 
   private handleHttp(req: http.IncomingMessage, res: http.ServerResponse): void {
-    const pathname = decodeURIComponent(
-      new URL(req.url || "/", "http://127.0.0.1").pathname
-    );
+    let pathname: string;
+    try {
+      pathname = decodeURIComponent(
+        new URL(req.url || "/", "http://127.0.0.1").pathname
+      );
+    } catch {
+      res.writeHead(400, { "Content-Type": "text/plain" });
+      res.end("Bad request URI");
+      return;
+    }
     if (pathname.startsWith("/lf/")) {
       const id = pathname.slice(4);
       const entry = this.entries.get(id);
@@ -260,7 +271,12 @@ export class LocalLibraryService {
         "Content-Range": `bytes ${start}-${end}/${stat.size}`,
         "Content-Length": end - start + 1,
       });
-      fs.createReadStream(filePath, { start, end }).pipe(res);
+      const stream = fs.createReadStream(filePath, { start, end });
+      res.once("close", () => stream.destroy());
+      stream.once("error", () => {
+        if (!res.writableEnded) res.end();
+      });
+      stream.pipe(res);
       return;
     }
 
@@ -421,7 +437,7 @@ export class LocalLibraryService {
     await this.startHttpServer();
     const nextEntries = new Map<string, IndexedEntry>();
     const discoveredM3u: string[] = [];
-    const folderTrackIds = new Map<string, string[]>();
+    const folderTrackIds = new Map<string, Set<string>>();
     let drmCount = 0;
 
     const indexFile = (filePath: string, rootFolder: string): string | null => {
@@ -456,9 +472,12 @@ export class LocalLibraryService {
         nextEntries.set(id, { id, filePath: resolved, folder: rootFolder, record });
       }
       if (rootFolder) {
-        const arr = folderTrackIds.get(rootFolder) ?? [];
-        if (!arr.includes(id)) arr.push(id);
-        folderTrackIds.set(rootFolder, arr);
+        let set = folderTrackIds.get(rootFolder);
+        if (!set) {
+          set = new Set<string>();
+          folderTrackIds.set(rootFolder, set);
+        }
+        set.add(id);
       }
       return id;
     };
@@ -487,7 +506,8 @@ export class LocalLibraryService {
 
     const playlists: LocalPlaylistRecord[] = [];
     for (const folder of this.config.folders) {
-      const ids = folderTrackIds.get(folder) ?? [];
+      const idSet = folderTrackIds.get(folder);
+      const ids = idSet ? [...idSet] : [];
       if (ids.length) {
         playlists.push({
           id: `folder:${stableId(folder)}`,

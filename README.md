@@ -4,7 +4,7 @@
 
 ![Carozerra Player Desktop Preview](./docs/images/carozerra-desktop-preview.png)
 
-> **Build Flavors & Assets:** The repository ships an MIT-licensed vector SVG faceplate and 6 original procedural 60-frame `.lkd` clips by default (`BUILD_FLAVOR=store`). You can also import your own custom PNG/WebP faceplate skins and `.lkd` animations directly in the app, or locally stage upstream `carozerra` assets into gitignored folders when building `BUILD_FLAVOR=personal`.
+> **Build Flavors & Assets:** To stay 100% MIT-clean, this repository and its public `.exe` releases (`BUILD_FLAVOR=store`) ship our original MIT-licensed vector SVG faceplate and 6 procedural 60-frame `.lkd` clips—**not** Pioneer's proprietary product images (`pioneer.webp` / `pioneer.png`) or third-party `.lkd` binaries. Right after you install and launch the player, the **First-Run Setup Wizard** pops up and asks if you want to download and apply the photorealistic Pioneer faceplate + 83 `.lkd` animations in 1 click (or import your own PNG/WebP skin & `.lkd` folder anytime). Local `BUILD_FLAVOR=personal` source builds can also stage upstream assets into gitignored folders.
 
 ---
 
@@ -12,8 +12,9 @@
 
 | Feature / Source | Implementation Status | Verification Notes |
 | :--- | :--- | :--- |
+| **1-Click Windows `.exe` & Wizard** | **Implemented (Windows)** | **Tested on Windows.** `electron-builder` NSIS installer (`Carozerra-Setup-<version>-x64.exe`, ~108 MB, `SHA256SUMS.txt`), `BUILD_FLAVOR=store` isolation, First-Run Setup Wizard, and 1-click Pioneer skin/clip pack importer. |
 | **Local / iTunes Media** | **Implemented (Desktop)** | **Tested on Windows.** Auto-detects iTunes/Apple Music folders & `Library.xml`, parses `.m4a`/`.mp3`/`.flac`/`.wav`/`.aiff`, skips FairPlay `.m4p` DRM, and serves HTTP byte-range streams. |
-| **Spotify (Premium PKCE)** | **Implemented (Desktop)** | **Tested on Windows.** Official OAuth PKCE (`127.0.0.1:43821/callback`), rate-limited/cached client, Castlabs Widevine in-app playback (with one-time VMP signing in Step 5) + Spotify Connect fallback, and Aurral-style `Import to Local`. |
+| **Spotify (Premium PKCE)** | **Implemented (Desktop)** | **Tested on Windows.** Official OAuth PKCE (`127.0.0.1:43821/callback`), rate-limited/cached client, automatic Spotify Connect fallback (works immediately on the `.exe` installer), optional Castlabs Widevine in-app playback (Step 5), and Aurral-style `Import to Local`. |
 | **OEL Faceplate, Gallery & `RDM`** | **Implemented (Desktop)** | **Tested on Windows.** `.lkd` decoder (all 83 community/Pioneer clip sizes), glow & scanlines, Clip Gallery (`G` / `OPEN`), Preset 1–6 pinning, and Fisher-Yates `RDM` shuffle (`S`). |
 | **Apple Music** | **Implemented (Desktop)** | **Untested live** (author does not have an Apple Music subscription). Built on MusicKit JS v3; requires your own Apple Developer Token. |
 | **YouTube Music** | **Implemented (`personal`)** | **Untested live** (author does not use YouTube Music). Gated to `BUILD_FLAVOR=personal` via hidden Electron window (`ytm-bridge.ts`). |
@@ -23,14 +24,26 @@
 
 ---
 
-## Pre-Built `.exe` & Easy Setup Note
+## Quick Start: 1-Click Windows `.exe` Installer (No Coding Tools Needed)
 
-- **Is there a pre-built `.exe` installer yet?** Not yet—GitHub Releases does not ship a 1-click `.exe` installer today, so building from source (steps below) is currently required. *(Because desktop builds run on a user's own Spotify Developer `Client ID` and optional castLabs VMP signature, packaging it locally takes just a few minutes.)*
-- **Less tech-savvy or stuck on a step?** Install **[Antigravity](https://antigravity.google/)**, open this downloaded `carozerra-player` folder in Antigravity, and ask it to install the prerequisites, verify your `.env`, and set everything up for you! This repository includes [AGENTS.md](./AGENTS.md) and [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) specifically so Antigravity knows the full layout and build commands.
+1. Download **`Carozerra-Setup-<version>-x64.exe`** from [**GitHub Releases**](https://github.com/dj-horsedeck-mpeg/carozerra-player/releases) *(no Node.js, Python, or PowerShell required)*.
+   - Optional checksum verification in PowerShell:
+     ```powershell
+     Get-FileHash .\Carozerra-Setup-*-x64.exe -Algorithm SHA256
+     ```
+     Compare with `SHA256SUMS.txt` on the release page.
+   - **Windows SmartScreen:** Because open-source releases are unsigned, Windows may show *"Windows protected your PC"* on first launch—click **More info → Run anyway** after verifying `SHA256SUMS.txt`.
+2. Double-click the `.exe` to install silently and create Desktop & Start Menu shortcuts.
+3. **Complete the First-Run Setup Wizard (pops up automatically on launch):**
+   - **Step 1 — Local / iTunes Music:** Click **Auto-Detect iTunes** (or pick a music folder / `Library.xml`).
+   - **Step 2 — Spotify Premium (PKCE):** Click **Spotify Developer Dashboard**, copy `http://127.0.0.1:43821/callback` in 1 click, paste your **Client ID** (leave Client Secret blank), click **Save ID**, and click **Sign In** *(plays immediately via Spotify Connect when the Spotify app is open on your PC or phone)*.
+   - **Step 3 — Photorealistic Pioneer Faceplate & Animations (Optional):** For licensing/trademark compliance, Pioneer's product image (`pioneer.webp` / `pioneer.png`) and upstream `.lkd` clips are **not** bundled inside the `.exe` package. When installed, Carozerra asks if you'd like to switch from the default MIT vector faceplate—click **Download & Apply Pioneer Pack (1-Click)** (or drop/select your own custom PNG/WebP skin & `.lkd` folder anytime).
+
+*(Developer tip: Want to customize or build from source? Open this folder in [**Antigravity**](https://antigravity.google/)—it reads [AGENTS.md](./AGENTS.md) and [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) automatically.)*
 
 ---
 
-## Desktop Setup Guide (Windows / macOS / Linux)
+## Building from Source (Developers & Optional Direct Widevine VMP)
 
 ### 1. Prerequisites
 - **Node.js 22+** and **pnpm** (`corepack enable` or `npm install -g pnpm`)
@@ -127,8 +140,8 @@ pnpm -r test
 ```
 
 ## Roadmap: What's Coming Next
-See [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) for the full technical roadmap—here is what is up next:
-- **1-Click Windows `.exe` Installer (Up Next):** We're actively working on packaging a simple Windows `.exe` installer so anyone—especially less tech-savvy folks who just want to enjoy the Pioneer faceplate—can download, install, and start playing music without touching Node.js, PowerShell, or Python.
+See [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) for the full technical roadmap—here is what is completed and what is next:
+- **1-Click Windows `.exe` Installer & Setup Wizard (Phase 2.5 — Complete):** Packaged `BUILD_FLAVOR=store` NSIS installer (`Carozerra-Setup-<version>-x64.exe`), SHA-256 checksums, automated GitHub Actions releases, and in-app Setup Wizard with 1-click Pioneer skin/clip pack installation.
 - **iOS & Android Mobile App + Optional Home Server (Phase 3):** Bringing the player to phones with a portrait library view, a landscape dashboard Pioneer faceplate mode, synced iOS/Android iTunes & local music support, and an optional companion server for home libraries.
 - **Apple CarPlay & Android Auto (Phase 4):** Clean in-car browsing and Now Playing integration following Apple CarPlay and Android Auto guidelines (while keeping the full interactive Pioneer faceplate on desktop, phone dashboard mounts, and Android head units).
 

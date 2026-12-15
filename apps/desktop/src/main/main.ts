@@ -3,11 +3,12 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import * as electronMod from "electron";
-import { app, BrowserWindow, dialog, ipcMain, Menu, session } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell } from "electron";
 import { BASE_H, BASE_W, parseBuildFlavor, type BuildFlavor } from "@carozerra/core";
 import { loadLocalDotEnv } from "./env.js";
 import { LocalLibraryService } from "./local-library.js";
 import { getSpotifyRedirectUri, runOAuthLoopback } from "./oauth-loopback.js";
+import { extractZipEntries } from "./zip-extract.js";
 
 loadLocalDotEnv([
   process.cwd(),
@@ -23,11 +24,25 @@ const BUILD_FLAVOR: BuildFlavor = parseBuildFlavor(
     : process.env.BUILD_FLAVOR
 );
 
+function parseUserDataOverride(): string | null {
+  for (const arg of process.argv) {
+    if (arg.startsWith("--user-data-dir=")) {
+      const val = arg.slice("--user-data-dir=".length).trim();
+      if (val) return val;
+    }
+  }
+  const envDir = process.env.CAROZERRA_USER_DATA?.trim();
+  return envDir || null;
+}
+
 const selftestArgEarly = parseSelftestArg();
+const userDataOverride = parseUserDataOverride();
 const DEDICATED_USER_DATA = selftestArgEarly
   ? path.join(os.tmpdir(), `carozerra-selftest-${process.pid}`)
-  : path.join(app.getPath("appData"), "carozerra-player");
-if (!selftestArgEarly) {
+  : userDataOverride
+    ? path.resolve(userDataOverride)
+    : path.join(app.getPath("appData"), "carozerra-player");
+if (!selftestArgEarly && !userDataOverride) {
   try {
     const legacyDir = path.join(app.getPath("appData"), "Electron");
     fs.mkdirSync(DEDICATED_USER_DATA, { recursive: true });
@@ -215,6 +230,8 @@ async function createWindow(selftestOut: string | null): Promise<BrowserWindow> 
       { label: "Import Custom .lkd Clips...", click: () => send("import-clips") },
       { label: "Choose Custom Faceplate Skin...", click: () => send("pick-skin") },
       { type: "separator" },
+      { label: "Setup Wizard", click: () => send("open-setup-wizard") },
+      { label: "Pioneer Faceplate & Clips Guide...", click: () => send("open-pioneer-guide") },
       { label: "Controls Help (F1)", click: () => send("toggle-help") },
       { label: "Quit (Esc)", click: () => app.quit() },
     ]);
@@ -301,6 +318,16 @@ function registerIpc(
     ).trim(),
   }));
   ipcMain.handle("app:quit", () => app.quit());
+  ipcMain.handle("app:open-external", async (_ev, rawUrl: string) => {
+    const parsed = new URL(String(rawUrl || ""));
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new Error("Unsupported external URL protocol");
+    }
+    await shell.openExternal(parsed.toString());
+  });
+  ipcMain.handle("app:copy-text", (_ev, text: string) => {
+    clipboard.writeText(String(text ?? ""));
+  });
 
   ipcMain.on("window:move", (_ev, dx: number, dy: number) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -395,6 +422,142 @@ function registerIpc(
           ? "image/png"
           : "image/jpeg";
     return `data:${mime};base64,${fs.readFileSync(p).toString("base64")}`;
+  });
+
+  ipcMain.handle("skin-and-clips:pick-folder", async () => {
+    const res = await dialog.showOpenDialog(mainWindow ?? undefined!, {
+      title: "Select Carozerra / Custom Skin & .lkd Clips Folder",
+      properties: ["openDirectory"],
+    });
+    if (res.canceled || !res.filePaths[0]) {
+      return { folderPath: null, skinDataUrl: null, clips: [] };
+    }
+    const rootFolder = res.filePaths[0];
+    const clipDirs = [
+      rootFolder,
+      path.join(rootFolder, "clips"),
+      path.join(rootFolder, "assets", "clips"),
+    ];
+    const saved = Array.isArray(kv.get("ui:customClipDirs"))
+      ? (kv.get("ui:customClipDirs") as string[])
+      : [];
+    const nextSaved = [...saved];
+    const clips: Array<{ name: string; bytes: Uint8Array }> = [];
+    const seenClips = new Set<string>();
+    for (const dir of clipDirs) {
+      if (!fs.existsSync(dir)) continue;
+      let addedFromDir = 0;
+      for (const f of fs.readdirSync(dir)) {
+        if (!/\.lkd$/i.test(f) || seenClips.has(f)) continue;
+        seenClips.add(f);
+        try {
+          clips.push({
+            name: f,
+            bytes: new Uint8Array(fs.readFileSync(path.join(dir, f))),
+          });
+          addedFromDir++;
+        } catch {
+          // skip unreadable .lkd file
+        }
+      }
+      if (addedFromDir > 0 && !nextSaved.includes(dir)) {
+        nextSaved.push(dir);
+      }
+    }
+    if (nextSaved.length !== saved.length) {
+      kv.set("ui:customClipDirs", nextSaved);
+    }
+
+    const skinSearchDirs = [
+      path.join(rootFolder, "web"),
+      path.join(rootFolder, "assets"),
+      rootFolder,
+    ];
+    let skinFile: string | null = null;
+    for (const extRe of [/\.webp$/i, /\.png$/i, /\.jpe?g$/i]) {
+      for (const dir of skinSearchDirs) {
+        if (!fs.existsSync(dir)) continue;
+        const match = fs.readdirSync(dir).find((f) => {
+          if (!extRe.test(f)) return false;
+          try {
+            return fs.statSync(path.join(dir, f)).size >= 4096;
+          } catch {
+            return false;
+          }
+        });
+        if (match) {
+          skinFile = path.join(dir, match);
+          break;
+        }
+      }
+      if (skinFile) break;
+    }
+
+    let skinDataUrl: string | null = null;
+    if (skinFile) {
+      const ext = path.extname(skinFile).toLowerCase().replace(".", "");
+      const mime =
+        ext === "webp"
+          ? "image/webp"
+          : ext === "png"
+            ? "image/png"
+            : "image/jpeg";
+      skinDataUrl = `data:${mime};base64,${fs.readFileSync(skinFile).toString("base64")}`;
+    }
+
+    return { folderPath: rootFolder, skinDataUrl, clips };
+  });
+
+  ipcMain.handle("skin-and-clips:download-pack", async () => {
+    const zipUrl = "https://codeload.github.com/youxufkhan/carozerra/zip/refs/heads/main";
+    const resp = await fetch(zipUrl, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!resp.ok) {
+      throw new Error(`Download failed (HTTP ${resp.status})`);
+    }
+    const zipBytes = new Uint8Array(await resp.arrayBuffer());
+    const entries = extractZipEntries(zipBytes);
+
+    fs.mkdirSync(customClipsDir, { recursive: true });
+    const clips: Array<{ name: string; bytes: Uint8Array }> = [];
+    const seen = new Set<string>();
+
+    let bestSkin: { name: string; bytes: Uint8Array; priority: number } | null = null;
+
+    for (const entry of entries) {
+      const norm = entry.name.replaceAll("\\", "/");
+      const base = path.posix.basename(norm);
+      if (/\.lkd$/i.test(base) && !seen.has(base)) {
+        seen.add(base);
+        fs.writeFileSync(path.join(customClipsDir, base), entry.bytes);
+        clips.push({ name: base, bytes: entry.bytes });
+        continue;
+      }
+      if (/\.(webp|png|jpe?g)$/i.test(base) && entry.bytes.length >= 4096) {
+        const isWebp = /\.webp$/i.test(base);
+        const inWebOrAssets = /\/(web|assets)\//i.test(norm);
+        const priority = (isWebp ? 10 : 5) + (inWebOrAssets ? 10 : 0);
+        if (!bestSkin || priority > bestSkin.priority) {
+          bestSkin = { name: base, bytes: entry.bytes, priority };
+        }
+      }
+    }
+
+    let skinDataUrl: string | null = null;
+    if (bestSkin) {
+      const ext = path.extname(bestSkin.name).toLowerCase().replace(".", "");
+      const mime =
+        ext === "webp"
+          ? "image/webp"
+          : ext === "png"
+            ? "image/png"
+            : "image/jpeg";
+      skinDataUrl = `data:${mime};base64,${Buffer.from(bestSkin.bytes).toString("base64")}`;
+    }
+
+    return { skinDataUrl, clips };
   });
 
   ipcMain.handle("kv:get", (_ev, key: string) => kv.get(key));

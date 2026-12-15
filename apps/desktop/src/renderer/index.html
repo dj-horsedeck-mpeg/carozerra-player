@@ -364,6 +364,129 @@
       select.btn {
         max-width: 190px;
       }
+      /* First-Run Setup Wizard */
+      #setup-wizard {
+        display: none;
+        flex: 1;
+        min-height: 0;
+        background: rgba(11, 16, 22, 0.98);
+        border: 1.5px solid rgba(18, 224, 255, 0.55);
+        border-top: none;
+        border-radius: 0 0 14px 14px;
+        margin: 0 8px 6px 8px;
+        padding: 12px 14px;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #setup-wizard.open {
+        display: flex;
+      }
+      .wiz-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        border-bottom: 1px solid #1e2d3b;
+        padding-bottom: 8px;
+      }
+      .wiz-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: #12e0ff;
+      }
+      .wiz-steps {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .wiz-step-pill {
+        background: #121c26;
+        color: #88acc0;
+        border: 1px solid #293c4d;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .wiz-step-pill.active {
+        background: #0e3040;
+        color: #12e0ff;
+        border-color: #12e0ff;
+        font-weight: 600;
+      }
+      .wiz-body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        background: #090d12;
+        border: 1px solid #1e2a36;
+        border-radius: 8px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        font-size: 12px;
+      }
+      .wiz-guide {
+        margin: 0;
+        padding-left: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        color: #c2dde9;
+        line-height: 1.4;
+      }
+      .wiz-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .wiz-code {
+        background: #05090d;
+        border: 1px solid #2b4254;
+        border-radius: 5px;
+        padding: 3px 8px;
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 11.5px;
+        color: #7ee8ff;
+        user-select: all;
+      }
+      .wiz-dropzone {
+        border: 1.5px dashed #356078;
+        border-radius: 8px;
+        background: #0c141d;
+        padding: 18px 14px;
+        text-align: center;
+        color: #97bfd2;
+        transition: border-color 120ms ease, background 120ms ease;
+      }
+      .wiz-dropzone.dragover {
+        border-color: #12e0ff;
+        background: rgba(18, 224, 255, 0.1);
+        color: #ffffff;
+      }
+      .wiz-status {
+        font-size: 11.5px;
+        color: #8fd9ec;
+        min-height: 16px;
+      }
+      .wiz-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .wiz-check {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11.5px;
+        color: #96b4c4;
+        cursor: pointer;
+      }
     </style>
   </head>
   <body>
@@ -378,6 +501,7 @@
           <div class="src-tabs" id="source-tabs"></div>
           <input class="search" id="search-input" placeholder="Search tracks, playlists, or clips..." />
           <span class="badge click" id="rdm-badge" title="Toggle Shuffle (S)">RDM: OFF</span>
+          <span class="badge click" id="setup-badge" title="Open First-Run Setup Wizard">Setup</span>
           <span class="badge click" id="help-badge" title="Controls Help (F1)">?</span>
           <span class="badge" id="flavor-badge">STORE</span>
         </div>
@@ -408,12 +532,14 @@
               <button class="btn" id="gal-import-folder">+ Folder</button>
               <button class="btn" id="gal-skin">Skin</button>
               <button class="btn" id="gal-skin-reset" title="Reset Faceplate Skin">Reset Skin</button>
+              <button class="btn" id="gal-pioneer-guide" title="Switch Pioneer Faceplate &amp; Clip Pack">Pioneer Guide</button>
             </div>
           </div>
           <div class="presets-bar" id="gallery-presets"></div>
           <div class="clip-grid" id="gallery-grid" aria-label="Pioneer OEL Animation Gallery"></div>
         </div>
       </div>
+      <div id="setup-wizard" aria-label="First-Run Setup Wizard"></div>
     </div>
     <script src="./renderer.js"></script>
   </body>

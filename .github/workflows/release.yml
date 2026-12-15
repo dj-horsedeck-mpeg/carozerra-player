@@ -1,0 +1,92 @@
+name: Release Desktop (Windows)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm -r typecheck
+
+      - name: Lint
+        run: pnpm -r lint
+
+      - name: Unit tests
+        run: pnpm -r test -- --reporter=dot
+
+      - name: Setup castLabs EVS (optional)
+        if: ${{ secrets.EVS_ACCOUNT_NAME != '' && secrets.EVS_PASSWD != '' }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install castlabs-evs (optional)
+        if: ${{ secrets.EVS_ACCOUNT_NAME != '' && secrets.EVS_PASSWD != '' }}
+        run: python -m pip install --upgrade pip castlabs-evs
+
+      - name: Build Windows NSIS installer (BUILD_FLAVOR=store)
+        env:
+          BUILD_FLAVOR: store
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+        run: pnpm run desktop:dist:win
+
+      - name: Smoke-test packaged binary
+        run: |
+          $exe = (Resolve-Path "apps/desktop/release/win-unpacked/Carozerra.exe").Path
+          $out = Join-Path (Get-Location) "apps/desktop/dist/selftest-packaged.png"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--selftest", $out -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { exit $proc.ExitCode }
+
+      - name: Upload installer & checksums as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: carozerra-windows-x64
+          path: |
+            apps/desktop/release/Carozerra-Setup-*-x64.exe
+            apps/desktop/release/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            apps/desktop/release/Carozerra-Setup-*-x64.exe
+            apps/desktop/release/SHA256SUMS.txt
+          body: |
+            ### Carozerra Player (Windows x64 — Store Flavor)
+            1-Click NSIS installer (`BUILD_FLAVOR=store`, MIT-clean SVG faceplate + 6 built-in `.lkd` clips, Local/iTunes & Spotify PKCE).
+
+            **Verify Download (PowerShell):**
+            ```powershell
+            Get-FileHash .\Carozerra-Setup-*-x64.exe -Algorithm SHA256
+            ```
+            Compare with `SHA256SUMS.txt`.
+
+            > **Windows SmartScreen Note:** Unsigned open-source builds may show *"Windows protected your PC"* on first run. Click **More info → Run anyway** after verifying `SHA256SUMS.txt`.

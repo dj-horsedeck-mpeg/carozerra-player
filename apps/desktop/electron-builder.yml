@@ -1,0 +1,52 @@
+appId: dev.carozerra.player
+productName: Carozerra
+copyright: Copyright (c) Carozerra Contributors (MIT)
+asar: true
+compression: maximum
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+electronLanguages:
+  - en-US
+directories:
+  output: release
+  buildResources: assets
+files:
+  - dist/main.cjs
+  - dist/preload.cjs
+  - dist/renderer.js
+  - dist/index.html
+  - assets/carozerra.ico
+  - package.json
+  - "!**/*.map"
+  - "!dist/*.png"
+  - "!src/**"
+  - "!scripts/**"
+  - "!local-assets/**"
+  - "!references/**"
+  - "!.env*"
+  - "!release/**"
+  - "!node_modules/**"
+extraResources:
+  - from: assets/carozerra.ico
+    to: assets/carozerra.ico
+win:
+  icon: assets/carozerra.ico
+  executableName: Carozerra
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: true
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Carozerra
+  artifactName: Carozerra-Setup-${version}-x64.exe
+  installerIcon: assets/carozerra.ico
+  uninstallerIcon: assets/carozerra.ico
+portable:
+  artifactName: Carozerra-Portable-${version}-x64.exe
+afterPack: ./scripts/after-pack.cjs

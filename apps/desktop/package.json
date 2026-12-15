@@ -1,6 +1,9 @@
 {
   "name": "@carozerra/desktop",
   "version": "0.1.0",
+  "description": "Carozerra — Retro Pioneer DEH-P7600MP OEL Music Player",
+  "author": "Carozerra Contributors",
+  "main": "dist/main.cjs",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -9,6 +12,7 @@
     "dev": "node scripts/build.mjs && electron dist/main.cjs",
     "selftest": "node scripts/build.mjs && electron dist/main.cjs --selftest dist/selftest.png",
     "package:vmp": "node scripts/package-vmp.mjs",
+    "dist:win": "node scripts/dist-win.mjs",
     "make-ico": "node scripts/make-ico.mjs",
     "shortcut": "node scripts/create-shortcut.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -22,6 +26,7 @@
   "devDependencies": {
     "@types/node": "^22.14.1",
     "electron": "github:castlabs/electron-releases#v45.2.1+wvcus",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.25.2",
     "typescript": "^5.8.2",
     "vitest": "^3.1.1"

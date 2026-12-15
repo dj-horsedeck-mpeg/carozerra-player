@@ -116,3 +116,58 @@ This document summarizes the exact modules, authentication flows, playback mecha
 - **Lookahead audio prefetch cache (`references/aurral-pocket/lib/offline/audio-cache.ts`):** Prefetches upcoming queue tracks via `expo-file-system` using active session tokens/headers at download time (never baking tokens into cached URLs), handles transcode stall timeouts (`30_000 ms`), and evicts LRU entries within the user's cache budget without evicting the active track.
 - **Persistent offline saves (`references/aurral-pocket/lib/offline/saved-library.ts`):** Saves albums/playlists/songs per `activeServerId` so track IDs don't collide across servers. Explicitly avoids the native player's download manager because custom auth headers are needed and iOS would otherwise cache HTML error responses as audio files.
 - **Auth & PKCE (`references/aurral-pocket/lib/pkce.ts` & `lib/api/auth.ts`):** Implements RFC 7636 S256 PKCE via `expo-crypto` (`createPkcePair`) for OIDC code exchange alongside token/API-key auth (`contexts/auth-context.tsx`, `expo-secure-store`).
+
+---
+
+## 5. `adrbn/aura` Clean-Room Architecture Analysis (`references/aura/`)
+
+> **Strict Clean-Room Notice:** `adrbn/aura` is licensed under **GNU GPL-3.0** (`references/aura/LICENSE`), whereas `carozerra-player` is **MIT**. This section records architectural observations, API contracts, entitlements, and Apple App Review lessons **only**—zero source code or assets may be copied or ported from `references/aura/`.
+
+**Role in our design:** Production reference for how a self-hosted Subsonic/OpenSubsonic client ships iOS + **Apple CarPlay** cleanly onto the Apple App Store (`Aura: Self-Hosted Music`), handles offline download sync and LAN/WAN failover, and separates App Store builds from sideloaded developer features.
+
+### 5.1 OpenSubsonic / Subsonic API Contract & Auth (`SubsonicClient.swift`, `docs/opensubsonic.md`)
+- **Auth mechanism (`references/aura/Aura/Aura/Services/SubsonicClient.swift`, `references/aura/Aura/Aura/Models/Models.swift`):**
+  - Uses Subsonic v`1.16.1` JSON auth query parameters (`u=<user>&t=<md5(password + salt)>&s=<salt>&v=1.16.1&c=<clientName>&f=json`), storing passwords and reverse-proxy custom HTTP headers (`ServerHeaders`) in the iOS/macOS Keychain rather than JSON preferences.
+  - Note for interoperability: `Aura` uses `u/t/s` salt+MD5 auth (+ optional proxy headers), whereas `aurral` (`references/aurral/backend/routes/subsonic.ts`) also advertises OpenSubsonic `apiKeyAuthentication`. Our shared server must support **both** `u/t/s` (and `p=enc:...`) and `apiKey` so `carozerra-player`, `Aura`, and `aurral-pocket` all interoperate cleanly.
+  - Percent-encodes query values with `&`, `=`, `+`, `@`, and `;` stripped (`queryValueAllowed`) because Go-based servers like Navidrome reject bare `;` in search queries.
+- **Core & OpenSubsonic endpoints used (`references/aura/docs/opensubsonic.md`, `SubsonicClient.swift`):**
+  - **Browse & Search:** `ping`, `getMusicFolders`, `getAlbumList2` (`recent`/`newest`/etc.), `getAlbum`, `getArtists`, `getArtist`, `getPlaylists`, `getPlaylist`, `getRandomSongs`, `getStarred2`, `getGenres`, `getSongsByGenre`, `getTopSongs`, `getSimilarSongs2`, `getArtistInfo2`, `getInternetRadioStations`, `search3`, `getSong`.
+  - **OpenSubsonic extensions:** `openSubsonic: true` detection; `getLyricsBySongId` (`songLyrics` v1/v2 word-level timing + offset, falling back to `getLyrics` and `LRCLIB` in `AudioPlayer.swift`); `replayGain`, `releaseTypes`, `sortName`, and `played` fields on song/album/artist models.
+  - **Writeback:** `createPlaylist`, `updatePlaylist` (including add/remove songs), `deletePlaylist`, `star`/`unstar`, `setRating`, `scrobble`, `savePlayQueue`/`getPlayQueue` (cross-device queue resume via distinct `clientName`).
+- **Stream negotiation (`SubsonicClient.swift`, `streamURL`):**
+  - Formats iOS `AVFoundation` cannot decode natively (`ogg`, `opus`, `wma`, `ape`, `wv`, `tta`, `mpc`, `dsf`, `dff`) are always requested with `&format=mp3&maxBitRate=<br>` (even on Lossless setting).
+  - Lossy formats (`mp3`, `m4a`, `aac`, `mp4`, `m4b`) pass through untouched without re-transcoding.
+  - Lossless formats (`flac`, `alac`, etc.) request `&format=raw` when set to Lossless (avoiding server default OGG transcodes), or `&format=mp3&maxBitRate=<br>` on cellular/constrained profiles.
+
+### 5.2 Dual LAN/WAN Failover, Offline Sync & Resilience (`ServerManager.swift`, `DownloadManager.swift`)
+- **LAN/WAN auto-failover (`references/aura/Aura/Aura/Services/ServerManager.swift`):**
+  - Each `ServerConfig` (`Models.swift`) stores a primary remote `url` plus an optional home-network `localURL`. Every `testConnection()` probes `localURL` with a 2-second `ping` timeout (`chooseAddress(for:)`) and dynamically switches `baseURL` without manual user action.
+  - Uses Apple's `NWPathMonitor` + a 10-second lost-network grace period + 3 consecutive failures before flipping `offlineMode = true` (only if downloads exist), then auto-resumes online and flushes queued offline mutations (`ScrobbleQueue`, `StarQueue`, `PlaylistEditQueue`, `SongRatings`) when reachable.
+- **Offline download sync (`references/aura/Aura/Aura/Services/DownloadManager.swift`):**
+  - Uses `URLSessionConfiguration.background` so transfers finish while backgrounded/killed, marks `Downloads/` with `isExcludedFromBackup = true` (App Store compliance: re-fetchable cache must not bloat iCloud backups), enforces 200 MB free-space headroom, and supports `keptPlaylistIds` (including `Favorites`) that auto-download newly added songs on reconnect.
+
+### 5.3 Apple CarPlay Structure, Entitlements & App Store vs. Sideload Split
+- **CarPlay implementation (`references/aura/Aura/Aura/Services/CarPlaySceneDelegate.swift`, `CarPlayBrowser.swift`):**
+  - Strictly uses Apple's system templates (`CPTabBarTemplate`, `CPListTemplate`, `CPNowPlayingTemplate.shared`)—zero custom views.
+  - **4 Tabs:** `Home` (Made For You mixes + Recently Played album grid), `Playlists` (Favorites + pinned playlists first, automatically falling back to offline-saved subsets when disconnected), `Library` (Shuffle Library, Artists A–Z/`#` with automatic letter-index push if exceeding `min(200, CPListTemplate.maximumItemCount)`, Radio stations, Recently Added grid), and `Downloaded` (Shuffle Downloaded + offline albums).
+  - **`CPNowPlayingTemplate`:** Configures 4 action buttons (Favorite heart, Continue as Radio, Shuffle, Repeat) plus `Up Next` queue sheet and `Album/Artist` drill-down.
+- **Entitlements & `Info.plist` (`references/aura/Aura/Aura/Aura.entitlements`, `Info.plist`):**
+  - `com.apple.developer.carplay-audio` (`true`), `UIBackgroundModes: ["audio"]`, and `CPTemplateApplicationSceneSessionRoleApplication` scene delegate (`$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate`).
+  - `Aura.entitlements` also declares Siri (`com.apple.developer.siri`), iCloud KVS, App Groups, and SharePlay; `Info.plist` includes `NSLocalNetworkUsageDescription` + `NSBonjourServices` for LAN servers/Mac remote.
+- **App Store vs. Sideload Strategy (`references/aura/README.md`, `docs/OTA.md`, `scripts/ota-publish.sh`, `LyricsOnServer.swift`):**
+  - **Build separation:** Xcode `Aura-AppStore` scheme defines `APPSTORE_BUILD` (`Aura.xcodeproj/project.pbxproj`). Under `#if !APPSTORE_BUILD`, sideload/Mac builds unlock `SlskdClient.swift` ("Get It" Soulseek acquisition via user's `slskd`), `LyricsOnServer.swift` (writing `.lrc` via File Browser), and NetEase lyrics timing checks.
+  - **Why `Aura` passes Apple App Review:** In `APPSTORE_BUILD`, Aura is strictly a **Bring Your Own Server (BYOS)** client (`"Aura is a client, not a music service"`): zero bundled music, zero third-party scraping/downloading, zero custom CarPlay rendering, open-licensed fonts (`Archivo-OFL.txt`, `Vavin-OFL.txt`), and iCloud backup exclusion on downloaded media.
+  - **Sideload OTA distribution (`scripts/ota-publish.sh`):** Note that re-signing a sideloaded IPA drops Apple's `com.apple.developer.carplay-audio` entitlement—CarPlay on iOS devices requires an App Store / TestFlight / Team-provisioned build with Apple's granted entitlement.
+
+---
+
+## 6. 5-Repo Comparison & Server Interoperability Matrix
+
+| Dimension | `carozerra` (Upstream) | `Soranix` | `aurral` + `aurral-pocket` | `adrbn/aura` (Clean-Room Ref) | `carozerra-player` (Current Baseline) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **License** | MIT (code only; `pioneer.png` non-MIT) | MIT | MIT | **GPL-3.0** (Strict clean-room only) | MIT (`store` clean; `personal` local staging) |
+| **Targets** | Web, Linux/Win Desktop (PyQt6), Android head-unit | Desktop (Castlabs Electron + Widevine) | Server (Hono/SQLite/Docker) + Electron + Expo Mobile | Native SwiftUI: iOS, iPadOS, macOS, watchOS, tvOS, CarPlay | Desktop (Castlabs Electron; Phase 1–2 done); Mobile/Companion stubs |
+| **Music Sources** | None (`.lkd` animations + write-only Android media keys) | Spotify (Premium EME + Free Pathfinder/YTM), YTM, SoundCloud, Local, Navidrome | Self-hosted library + Spotify/YTM/Deezer/LB/Last.fm playlist import + `slskd`/`yt-dlp` | Navidrome / Subsonic `1.16.1` / OpenSubsonic (+ opt-in `slskd` in sideload) | Local/iTunes (`XML`), Spotify PKCE (Widevine/Connect), Apple MusicKit JS, `personal` YTM/SPF stubs |
+| **Auth / Quota Strategy** | N/A | User `client_id` PKCE + `reqSlot`/`BUDGET`/400-entry LRU + hidden `open.spotify.com` | Server-side Spotify OAuth proxy + Subsonic `u/t/s` + `apiKeyAuthentication` | Subsonic `u/t/s` (MD5+salt) + Keychain reverse-proxy headers + LAN/WAN probe | BYOCID PKCE (`127.0.0.1:43821/callback`) + Soranix-style rate limiter/LRU cache |
+| **Car Integration** | Android head-unit fullscreen (`17` controls) | None | Expo plugins (`with-car-audio.js`, `with-background-audio.js`) via `react-native-nitro-player` | Native `CarPlaySceneDelegate` + `CPTabBarTemplate`/`CPListTemplate`/`CPNowPlayingTemplate` | Planned (Phases 3–4) |
+| **Subsonic Interop** | None | `navidrome.js` Subsonic client | `aurral/backend/routes/subsonic.ts` (`1.16.1` + OpenSubsonic extensions) | Consumes Subsonic `1.16.1` + `songLyrics`, `replayGain`, `releaseTypes`, `sortName` | `SubsonicProviderStub` only (Phase 3A target) |

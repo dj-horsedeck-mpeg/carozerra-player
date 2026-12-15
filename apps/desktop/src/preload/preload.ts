@@ -36,6 +36,8 @@ export interface CarozerraDesktopBridge {
   getFlavor(): Promise<BuildFlavor>;
   isSelftest(): Promise<boolean>;
   getEnvDefaults(): Promise<EnvDefaultsPayload>;
+  openExternal(url: string): Promise<void>;
+  copyText(text: string): Promise<void>;
   quit(): Promise<void>;
   moveWindow(dx: number, dy: number): void;
   setDrawerHeight(drawerPx: number): Promise<void>;
@@ -61,6 +63,15 @@ export interface CarozerraDesktopBridge {
   clipsPickFolder(): Promise<PickedClipPayload[]>;
   clipsSaveDropped(items: Array<{ name: string; bytes: Uint8Array }>): Promise<PickedClipPayload[]>;
   skinPickCustom(): Promise<string | null>;
+  pickSkinAndClipsFolder(): Promise<{
+    folderPath: string | null;
+    skinDataUrl: string | null;
+    clips: PickedClipPayload[];
+  }>;
+  downloadPioneerPack(): Promise<{
+    skinDataUrl: string | null;
+    clips: PickedClipPayload[];
+  }>;
   getFilePath(file: File): string;
   spwCall?: (fn: string, args?: unknown[]) => Promise<unknown>;
   ytmCall?: (fn: string, args?: unknown[]) => Promise<unknown>;
@@ -72,6 +83,8 @@ const bridge: CarozerraDesktopBridge = {
   getFlavor: () => ipcRenderer.invoke("app:flavor"),
   isSelftest: () => ipcRenderer.invoke("app:is-selftest"),
   getEnvDefaults: () => ipcRenderer.invoke("app:env-defaults"),
+  openExternal: (url) => ipcRenderer.invoke("app:open-external", url),
+  copyText: (text) => ipcRenderer.invoke("app:copy-text", text),
   quit: () => ipcRenderer.invoke("app:quit"),
   moveWindow: (dx, dy) => ipcRenderer.send("window:move", dx, dy),
   setDrawerHeight: (px) => ipcRenderer.invoke("window:set-drawer-height", px),
@@ -103,6 +116,8 @@ const bridge: CarozerraDesktopBridge = {
   clipsPickFolder: () => ipcRenderer.invoke("clips:pick-folder"),
   clipsSaveDropped: (items) => ipcRenderer.invoke("clips:save-dropped", items),
   skinPickCustom: () => ipcRenderer.invoke("skin:pick-custom"),
+  pickSkinAndClipsFolder: () => ipcRenderer.invoke("skin-and-clips:pick-folder"),
+  downloadPioneerPack: () => ipcRenderer.invoke("skin-and-clips:download-pack"),
   getFilePath: (file) => webUtils.getPathForFile(file),
 };
 

@@ -10,7 +10,8 @@
     "test": "pnpm -r test",
     "build:desktop": "pnpm --filter @carozerra/desktop build",
     "dev:desktop": "pnpm --filter @carozerra/desktop dev",
-    "desktop:shortcut": "pnpm --filter @carozerra/desktop shortcut"
+    "desktop:shortcut": "pnpm --filter @carozerra/desktop shortcut",
+    "desktop:dist:win": "pnpm --filter @carozerra/desktop dist:win"
   },
   "devDependencies": {
     "@eslint/js": "^9.24.0",

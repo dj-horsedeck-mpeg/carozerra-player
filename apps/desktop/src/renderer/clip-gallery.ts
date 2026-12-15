@@ -91,19 +91,31 @@ export class ClipGalleryController {
 
   addCustomClips(clips: LkdClip[], selectLast = true): void {
     for (const clip of clips) {
+      const cat = clipCategoryOf(clip.name);
       const existing = this.slots.find((s) => s.name === clip.name);
       if (existing) {
         existing.clip = clip;
-        existing.category = "Custom";
+        existing.category = cat;
       } else {
         this.slots.push({
           name: clip.name,
           title: prettyClipName(clip.name),
-          category: "Custom",
+          category: cat,
           clip,
         });
       }
       this.widget.addCustomClip(clip, false);
+    }
+    if (
+      !this.kvStore.get<string[]>("ui:presetPins") &&
+      this.slots.some((s) => s.name === "movie1.lkd")
+    ) {
+      this.pinnedPresets = DEFAULT_PERSONAL_PRESETS.map(
+        (d, i) =>
+          this.slots.find((s) => s.name === d)?.name ??
+          this.slots[i]?.name ??
+          d
+      );
     }
     if (selectLast && clips.length) {
       const last = clips[clips.length - 1]!;
@@ -115,6 +127,10 @@ export class ClipGalleryController {
   setSearchQuery(q: string): void {
     this.searchQuery = q.trim().toLowerCase();
     this.renderGrid();
+  }
+
+  getSlotCount(): number {
+    return this.slots.length;
   }
 
   syncControlsUi(): void {

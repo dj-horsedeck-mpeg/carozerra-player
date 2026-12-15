@@ -9,6 +9,7 @@ function resolveLocalAssetsDir(): string {
   for (const candidate of [
     path.resolve(__dirname, "local-assets"),
     path.resolve(__dirname, "../local-assets"),
+    path.join(process.resourcesPath, "local-assets"),
   ]) {
     if (fs.existsSync(candidate)) return candidate;
   }

@@ -31,6 +31,7 @@ import { AppleMusicDesktopAdapter } from "./adapters/apple-music-adapter.js";
 import { SpotifyPlaybackAdapter } from "./adapters/spotify-adapter.js";
 import { ClipGalleryController, createSlotFromClip, type GalleryClipSlot } from "./clip-gallery.js";
 import { HtmlAudioAdapter } from "./html-audio-adapter.js";
+import { SetupWizardController, getAutoOpenWizardStep } from "./setup-wizard.js";
 
 declare const __BUILD_FLAVOR__: "store" | "personal" | undefined;
 declare global {
@@ -62,6 +63,9 @@ async function createRendererKvStore(): Promise<KeyValueStore> {
     "ui:presetPins",
     "ui:customSkin",
     "ui:activeClip",
+    "ui:onboardingDone",
+    "ui:onboardingSeen",
+    "ui:storeLookPromptDone",
   ]) {
     const val = await bridge.kvGet(k).catch(() => null);
     if (val != null) cache.set(k, val);
@@ -183,7 +187,9 @@ async function bootstrap(): Promise<void> {
   const galleryViewEl = document.getElementById("gallery-view")!;
   const flavorBadge = document.getElementById("flavor-badge")!;
   const rdmBadge = document.getElementById("rdm-badge")!;
+  const setupBadge = document.getElementById("setup-badge")!;
   const helpBadge = document.getElementById("help-badge")!;
+  const setupWizardEl = document.getElementById("setup-wizard")!;
   const sourceTabsEl = document.getElementById("source-tabs")!;
   const sourceActionsEl = document.getElementById("source-actions")!;
   const spNoticeEl = document.getElementById("sp-notice")!;
@@ -208,6 +214,8 @@ async function bootstrap(): Promise<void> {
 
   let drawerOpen = false;
   let drawerTab: "library" | "gallery" = "library";
+  let reopenDrawerAfterWizard = false;
+  let setupWizard: SetupWizardController | null = null;
   let activeSource: SourceId | "queue" = "local";
   let playlists: UnifiedPlaylist[] = [];
   let activePlaylistId = "local:all";
@@ -215,6 +223,10 @@ async function bootstrap(): Promise<void> {
   const availableProviders = registry.list();
 
   const applyDrawerLayout = async (open: boolean, tab: "library" | "gallery") => {
+    if (open && setupWizard?.isOpen()) {
+      reopenDrawerAfterWizard = false;
+      await setupWizard.close();
+    }
     drawerOpen = open;
     drawerTab = tab;
     drawerEl.classList.toggle("open", drawerOpen);
@@ -269,36 +281,49 @@ async function bootstrap(): Promise<void> {
 
   let gallery: ClipGalleryController | null = null;
 
+  const saveAndActivateLkdItems = async (
+    items: Array<{ name: string; bytes: Uint8Array }>
+  ): Promise<number> => {
+    const valid: Array<{ name: string; bytes: Uint8Array }> = [];
+    for (const item of items) {
+      try {
+        decodeLkd(item.bytes, item.name);
+        valid.push(item);
+      } catch (err) {
+        widget.flash(err instanceof Error ? err.message : "BAD LKD");
+      }
+    }
+    if (!valid.length) return 0;
+    const saved = await bridge.clipsSaveDropped(valid).catch(() => valid);
+    const decoded = saved
+      .map((s) => {
+        try {
+          return decodeLkd(s.bytes, s.name);
+        } catch {
+          return null;
+        }
+      })
+      .filter((c): c is NonNullable<typeof c> => c !== null);
+    if (decoded.length) {
+      gallery?.addCustomClips(decoded, true);
+      widget.flash(`IMPORTED ${decoded.length} CLIP(S)`);
+    }
+    return decoded.length;
+  };
+
   const importDroppedLkd = async (files: FileList) => {
     const lkdToSave: Array<{ name: string; bytes: Uint8Array }> = [];
     const paths: string[] = [];
     for (const f of Array.from(files)) {
       if (/\.lkd$/i.test(f.name)) {
-        const bytes = new Uint8Array(await f.arrayBuffer());
-        try {
-          // Validate before saving
-          decodeLkd(bytes, f.name);
-          lkdToSave.push({ name: f.name, bytes });
-        } catch (err) {
-          widget.flash(err instanceof Error ? err.message : "BAD LKD");
-        }
+        lkdToSave.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
         continue;
       }
       const p = bridge.getFilePath(f);
       if (p) paths.push(p);
     }
     if (lkdToSave.length) {
-      const saved = await bridge.clipsSaveDropped(lkdToSave).catch(() => lkdToSave);
-      const decoded = saved
-        .map((s) => {
-          try {
-            return decodeLkd(s.bytes, s.name);
-          } catch {
-            return null;
-          }
-        })
-        .filter((c): c is NonNullable<typeof c> => c !== null);
-      gallery?.addCustomClips(decoded, true);
+      await saveAndActivateLkdItems(lkdToSave);
     }
     if (paths.length) {
       await bridge.localAddPaths(paths);
@@ -438,9 +463,9 @@ async function bootstrap(): Promise<void> {
     gallery?.syncControlsUi();
   };
 
-  const importClipFilesAction = async () => {
+  const importClipFilesAction = async (): Promise<number> => {
     const items = await bridge.clipsPickFiles();
-    if (!items.length) return;
+    if (!items.length) return 0;
     const decoded = items
       .map((s) => {
         try {
@@ -454,10 +479,11 @@ async function bootstrap(): Promise<void> {
       gallery?.addCustomClips(decoded, true);
       widget.flash(`IMPORTED ${decoded.length} CLIP(S)`);
     }
+    return decoded.length;
   };
-  const importClipFolderAction = async () => {
+  const importClipFolderAction = async (): Promise<number> => {
     const items = await bridge.clipsPickFolder();
-    if (!items.length) return;
+    if (!items.length) return 0;
     const decoded = items
       .map((s) => {
         try {
@@ -471,6 +497,7 @@ async function bootstrap(): Promise<void> {
       gallery?.addCustomClips(decoded, true);
       widget.flash(`FOLDER: ${decoded.length} CLIP(S)`);
     }
+    return decoded.length;
   };
   const pickCustomSkinAction = async () => {
     const url = await bridge.skinPickCustom();
@@ -487,6 +514,9 @@ async function bootstrap(): Promise<void> {
     kvStore.del("ui:customSkin");
     widget.setSkinImage(defaultPersonalSkinUrl);
     widget.flash("DEFAULT SKIN");
+  };
+  document.getElementById("gal-pioneer-guide")!.onclick = () => {
+    void setupWizard?.open(3);
   };
 
   let defaultPersonalSkinUrl: string | null = null;
@@ -536,7 +566,7 @@ async function bootstrap(): Promise<void> {
       clipSlots.push({
         name: c.name,
         title: prettyClipName(c.name),
-        category: "Custom",
+        category: clipCategoryOf(c.name),
         clip: c,
       });
     } catch {
@@ -561,6 +591,8 @@ async function bootstrap(): Promise<void> {
   bridge.onMenuAction((action) => {
     if (action === "open-gallery") void toggleDrawer(true, "gallery");
     else if (action === "open-library") void toggleDrawer(true, "library");
+    else if (action === "open-setup-wizard") void setupWizard?.open(1);
+    else if (action === "open-pioneer-guide") void setupWizard?.open(3);
     else if (action === "toggle-glow") {
       widget.toggleGlow();
       gallery?.syncControlsUi();
@@ -1117,6 +1149,7 @@ async function bootstrap(): Promise<void> {
     }
     if (e.key === "Escape") {
       if (widget.isHelpOpen()) widget.hideHelp();
+      else if (setupWizard?.isOpen()) void setupWizard.close(false);
       else if (drawerOpen) void toggleDrawer(false);
       else void bridge.quit();
       return;
@@ -1166,7 +1199,131 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  setupWizard = new SetupWizardController({
+    hostEl: setupWizardEl,
+    kvStore,
+    redirectUri: envDefaults.spotifyRedirectUri,
+    getLocalSnapshot: () => bridge.localList(),
+    detectItunes: () => localProvider.detectAndImportItunes(),
+    pickMusicFolder: () => bridge.localPickFolder(),
+    pickItunesXml: () => bridge.localPickItunesXml(),
+    pickMusicFiles: () => bridge.localPickFiles(),
+    getSpotifyStatus: async () => {
+      const auth = await spotifyPremium.getAuthState();
+      const widevineOk = await spotifyAdapter.hasWidevineSupport();
+      return {
+        clientId: spotifyPremium.getClientId(),
+        connected: auth.connected,
+        accountName: auth.accountName,
+        widevineOk,
+      };
+    },
+    saveSpotifyClientId: (cid) => spotifyPremium.setClientId(cid),
+    signInSpotify: async (cid) => {
+      await spotifyPremium.signIn({ clientId: cid });
+    },
+    signOutSpotify: () => spotifyPremium.signOut(),
+    openExternal: (url) => bridge.openExternal(url),
+    copyText: (text) => bridge.copyText(text),
+    pickCustomSkin: () => bridge.skinPickCustom(),
+    pickSkinAndClipsFolder: async () => {
+      const res = await bridge.pickSkinAndClipsFolder();
+      if (!res.folderPath) {
+        return { folderPath: null, skinDataUrl: null, clipsCount: 0 };
+      }
+      const decoded = res.clips
+        .map((s) => {
+          try {
+            return decodeLkd(s.bytes, s.name);
+          } catch {
+            return null;
+          }
+        })
+        .filter((c): c is NonNullable<typeof c> => c !== null);
+      if (decoded.length) {
+        gallery?.addCustomClips(decoded, true);
+      }
+      return {
+        folderPath: res.folderPath,
+        skinDataUrl: res.skinDataUrl,
+        clipsCount: decoded.length,
+      };
+    },
+    downloadPioneerPack: async () => {
+      const res = await bridge.downloadPioneerPack();
+      const decoded = res.clips
+        .map((s) => {
+          try {
+            return decodeLkd(s.bytes, s.name);
+          } catch {
+            return null;
+          }
+        })
+        .filter((c): c is NonNullable<typeof c> => c !== null);
+      if (decoded.length) {
+        gallery?.addCustomClips(decoded, true);
+      }
+      return {
+        skinDataUrl: res.skinDataUrl,
+        clipsCount: decoded.length,
+      };
+    },
+    applyCustomSkinDataUrl: (dataUrl) => {
+      if (dataUrl) {
+        kvStore.set("ui:customSkin", dataUrl);
+        widget.setSkinImage(dataUrl);
+      } else {
+        kvStore.del("ui:customSkin");
+        widget.setSkinImage(defaultPersonalSkinUrl);
+      }
+    },
+    pickLkdFiles: () => importClipFilesAction(),
+    pickLkdFolder: () => importClipFolderAction(),
+    importDroppedLkdFiles: (items) => saveAndActivateLkdItems(items),
+    getClipSummary: () => ({
+      totalClips: gallery?.getSlotCount() ?? clipSlots.length,
+      hasCustomSkin: Boolean(kvStore.get<string>("ui:customSkin") || defaultPersonalSkinUrl),
+    }),
+    onOpenChange: async (open) => {
+      if (open) {
+        reopenDrawerAfterWizard = drawerOpen;
+        drawerEl.classList.remove("open");
+        await bridge.setDrawerHeight(390);
+      } else if (reopenDrawerAfterWizard) {
+        reopenDrawerAfterWizard = false;
+        drawerEl.classList.add("open");
+        await bridge.setDrawerHeight(drawerTab === "gallery" ? 375 : 320);
+      } else {
+        await bridge.setDrawerHeight(0);
+      }
+    },
+    onLibraryChanged: async () => {
+      await refreshActiveSource(false);
+    },
+    onFlash: (msg) => widget.flash(msg),
+  });
+
+  setupBadge.onclick = () => void setupWizard?.open(1);
+
   await refreshActiveSource(false);
+
+  const [isSelftest, localSnap] = await Promise.all([
+    bridge.isSelftest().catch(() => false),
+    bridge.localList().catch(() => ({ folders: [], tracks: [], playlists: [] })),
+  ]);
+  const autoStep = getAutoOpenWizardStep({
+    isSelftest,
+    onboardingDone: kvStore.get<boolean>("ui:onboardingDone") === true,
+    hasLocalLibrary: localSnap.tracks.length > 0 || localSnap.folders.length > 0,
+    hasSpotifyClientId: Boolean(spotifyPremium.getClientId()),
+    hasSpotifyToken: Boolean(kvStore.get("sp:token")),
+    hasCustomSkin: Boolean(kvStore.get<string>("ui:customSkin")),
+    flavor,
+    storeLookPromptDone: kvStore.get<boolean>("ui:storeLookPromptDone") === true,
+  });
+  if (autoStep !== null) {
+    await setupWizard.open(autoStep);
+  }
 }
 
 void bootstrap();

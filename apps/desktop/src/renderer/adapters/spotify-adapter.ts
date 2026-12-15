@@ -197,14 +197,12 @@ export class SpotifyPlaybackAdapter implements PlaybackAdapter {
     const isUsingBuiltInSdk = Boolean(deviceId && !this.connectDeviceId && deviceId === this.sdkDeviceId);
 
     if (!deviceId) {
-      if (this.lastSdkError) {
-        throw new Error(this.lastSdkError);
-      }
       const devices = await this.provider.listConnectDevices();
       const active = devices.find((d) => d.is_active) ?? devices[0];
       if (!active) {
         throw new Error(
-          "Open Spotify on your PC or phone and play/pause a track to wake a Connect device."
+          this.lastSdkError ||
+            "Open Spotify on your PC or phone and play/pause a track to wake a Connect device."
         );
       }
       deviceId = active.id;

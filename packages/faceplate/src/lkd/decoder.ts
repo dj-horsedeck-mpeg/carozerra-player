@@ -1,7 +1,11 @@
-import { gunzipSync, gzipSync } from "fflate";
+import { Gunzip, gzipSync } from "fflate";
 
 export const LKD_MAGIC = "zLKD";
 export const LKD_HEADER_BYTES = 20;
+const MAX_LKD_DECOMPRESSED_BYTES = 16 * 1024 * 1024;
+const MAX_LKD_WIDTH = 4096;
+const MAX_LKD_HEIGHT = 65536;
+const MAX_LKD_FRAMES = 4096;
 
 export interface LkdClip {
   name: string;
@@ -89,20 +93,21 @@ function sliceBmp(
   if (bpp !== 24) {
     throw new Error(`${name}: expected 24bpp BMP, got ${bpp}`);
   }
-  if (width <= 0 || height <= 0) {
+  if (width <= 0 || height <= 0 || width > MAX_LKD_WIDTH || height > MAX_LKD_HEIGHT) {
     throw new Error(`${name}: invalid BMP dimensions ${width}x${height}`);
   }
 
   const frameCount =
     declaredFrames > 0 ? declaredFrames : Math.max(1, Math.floor(height / 64));
-  if (frameCount <= 0 || height % frameCount !== 0) {
+  if (frameCount <= 0 || frameCount > MAX_LKD_FRAMES || height % frameCount !== 0) {
     throw new Error(
       `${name}: BMP height ${height} does not divide evenly into ${frameCount} frames`
     );
   }
 
   const frameHeight = height / frameCount;
-  const stride = (width * 3 + 3) & ~3;
+  const rowBytes = width * 3;
+  const stride = rowBytes + ((4 - (rowBytes % 4)) % 4);
   if (pixOffset + stride * height > bmp.length) {
     throw new Error(`${name}: BMP pixel data overruns buffer`);
   }
@@ -140,6 +145,31 @@ function sliceBmp(
   };
 }
 
+function safeGunzip(gz: Uint8Array, name: string): Uint8Array {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const stream = new Gunzip((chunk) => {
+    total += chunk.length;
+    if (total > MAX_LKD_DECOMPRESSED_BYTES) {
+      throw new Error(
+        `${name}: decompressed payload exceeds ${MAX_LKD_DECOMPRESSED_BYTES} bytes`
+      );
+    }
+    chunks.push(chunk);
+  });
+  for (let off = 0; off < gz.length; off += 65_536) {
+    const end = Math.min(gz.length, off + 65_536);
+    stream.push(gz.subarray(off, end), end >= gz.length);
+  }
+  const out = new Uint8Array(total);
+  let pos = 0;
+  for (const c of chunks) {
+    out.set(c, pos);
+    pos += c.length;
+  }
+  return out;
+}
+
 /**
  * Decode a Pioneer `.lkd` ("zLKD" + gzip + tar + 24-bit BMP) animation buffer
  * into top-down RGBA frame buffers (typically 60 frames of 256x64).
@@ -154,7 +184,7 @@ export function decodeLkd(data: Uint8Array, name = "<lkd>"): LkdClip {
   }
   const version = readU32LE(data, 4);
   const declaredFrames = readU32LE(data, 0x10);
-  const tar = gunzipSync(data.subarray(LKD_HEADER_BYTES));
+  const tar = safeGunzip(data.subarray(LKD_HEADER_BYTES), name);
   const bmp = extractFirstTarMember(tar, name);
   return sliceBmp(bmp, declaredFrames, version, name);
 }
