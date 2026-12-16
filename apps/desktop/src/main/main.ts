@@ -568,6 +568,45 @@ function registerIpc(
     runOAuthLoopback(String(authUrl))
   );
 
+  // Self-Hosted (OpenSubsonic) JSON fetch proxy: avoids renderer CORS limits and
+  // keeps credentials out of any disk-cached URL. Never logs request headers.
+  ipcMain.handle(
+    "subsonic:fetch",
+    async (
+      _ev,
+      payload: { url?: string; headers?: Record<string, string>; timeoutMs?: number }
+    ) => {
+      let target: URL;
+      try {
+        target = new URL(String(payload?.url ?? ""));
+      } catch {
+        throw new Error("Invalid self-hosted server request URL");
+      }
+      if (target.protocol !== "http:" && target.protocol !== "https:") {
+        throw new Error("Unsupported self-hosted server URL protocol");
+      }
+      const headers: Record<string, string> = { Accept: "application/json" };
+      for (const [key, value] of Object.entries(payload?.headers ?? {})) {
+        if (typeof value === "string" && key.length > 0 && key.length < 64) {
+          headers[key] = value;
+        }
+      }
+      // Clamp caller timeouts so short LAN probes abort quickly (and nothing
+      // can hang the main process indefinitely).
+      const requested = Number(payload?.timeoutMs);
+      const timeoutMs =
+        Number.isFinite(requested) && requested > 0
+          ? Math.min(Math.max(Math.round(requested), 250), 60_000)
+          : 20_000;
+      const resp = await fetch(target.toString(), {
+        headers,
+        redirect: "follow",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      return { ok: resp.ok, status: resp.status, body: await resp.text() };
+    }
+  );
+
   ipcMain.handle("local:list", async () => {
     await lib.startHttpServer();
     return lib.getSnapshot();

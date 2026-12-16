@@ -60,21 +60,6 @@ abstract class BaseProviderStub implements MusicSourceProvider {
   }
 }
 
-export class SubsonicProviderStub extends BaseProviderStub {
-  readonly id = "subsonic" as const;
-  readonly displayName = "Subsonic / Aurral";
-  protected readonly targetPhase = "Phase 1/3";
-  readonly capabilities: ProviderCapabilities = {
-    compliance: "store-safe",
-    canBrowsePlaylists: true,
-    canEditPlaylists: true,
-    canSearch: true,
-    canStreamDirect: true,
-    canRemoteControl: false,
-    supportsOfflineCache: true,
-  };
-}
-
 export class SpotifyPremiumProviderStub extends BaseProviderStub {
   readonly id = "spotify-premium" as const;
   readonly displayName = "Spotify (Premium)";

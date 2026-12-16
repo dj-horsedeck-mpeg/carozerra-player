@@ -6,6 +6,7 @@ export * from "./providers/types.js";
 export * from "./providers/local-music-provider.js";
 export * from "./providers/apple-music-provider.js";
 export * from "./providers/stubs.js";
+export * from "./providers/subsonic-provider.js";
 export * from "./queue/queue-engine.js";
 export * from "./spotify/rate-limiter.js";
 export * from "./spotify/spotify-premium-provider.js";

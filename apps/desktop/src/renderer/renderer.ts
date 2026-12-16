@@ -8,7 +8,7 @@ import {
   ProviderRegistry,
   QueueEngine,
   SpotifyPremiumProvider,
-  SubsonicProviderStub,
+  SubsonicProvider,
   matchTracksToLocalLibrary,
   parsePlaylistMetadataInput,
   type KeyValueStore,
@@ -32,6 +32,13 @@ import { SpotifyPlaybackAdapter } from "./adapters/spotify-adapter.js";
 import { ClipGalleryController, createSlotFromClip, type GalleryClipSlot } from "./clip-gallery.js";
 import { HtmlAudioAdapter } from "./html-audio-adapter.js";
 import { SetupWizardController, getAutoOpenWizardStep } from "./setup-wizard.js";
+import {
+  buildSubsonicConfigFromForm,
+  escapeHtmlAttr,
+  subsonicStatusLabel,
+  type SubsonicFormAuthMode,
+  type SubsonicFormValues,
+} from "./subsonic-panel.js";
 
 declare const __BUILD_FLAVOR__: "store" | "personal" | undefined;
 declare global {
@@ -60,6 +67,7 @@ async function createRendererKvStore(): Promise<KeyValueStore> {
     "sp:reqHist",
     "sp:cacheIdx",
     "am:devToken",
+    "ss:config",
     "ui:presetPins",
     "ui:customSkin",
     "ui:activeClip",
@@ -153,7 +161,15 @@ async function bootstrap(): Promise<void> {
   const appleMusic = new AppleMusicProvider(appleAdapter);
   registry.register(appleMusic);
 
-  registry.register(new SubsonicProviderStub());
+  const subsonic = new SubsonicProvider(kvStore, async (url, init) => {
+    const res = await bridge.subsonicFetch(url, init?.headers, init?.timeoutMs);
+    return {
+      ok: res.ok,
+      status: res.status,
+      text: async () => res.body,
+    };
+  });
+  registry.register(subsonic);
 
   const audioAdapter = new HtmlAudioAdapter();
   const spotifyAdapter = new SpotifyPlaybackAdapter(spotifyPremium);
@@ -759,11 +775,117 @@ async function bootstrap(): Promise<void> {
 
   let cachedConnectDevices: Array<{ id: string; name: string; type: string; is_active: boolean }> = [];
 
+  const readSubsonicForm = (): SubsonicFormValues => {
+    const value = (id: string): string =>
+      (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null)
+        ?.value ?? "";
+    return {
+      serverUrl: value("ss-url"),
+      localUrl: value("ss-local"),
+      authMode: (value("ss-mode") || "password") as SubsonicFormAuthMode,
+      username: value("ss-user"),
+      password: value("ss-pass"),
+      apiKey: value("ss-key"),
+      bitrateKbps: value("ss-bitrate"),
+    };
+  };
+
+  const renderSubsonicPanel = async () => {
+    const config = subsonic.getServerConfig();
+    const auth = await subsonic.getAuthState();
+    const mode: SubsonicFormAuthMode =
+      config?.authMode === "apiKey" ? "apiKey" : "password";
+    const bitrate = config?.bitrateKbps ? String(config.bitrateKbps) : "";
+    const statusLabel = escapeHtmlAttr(subsonicStatusLabel(auth));
+
+    sourceActionsEl.innerHTML = `
+      <div class="ss-panel">
+        <div class="ss-row">
+          <input class="search" style="min-width:230px" id="ss-url" placeholder="Server URL (https://music.example.com)" value="${escapeHtmlAttr(config?.serverUrl ?? "")}" />
+          <input class="search" style="min-width:200px" id="ss-local" placeholder="Optional LAN URL (http://192.168.1.10:4533)" value="${escapeHtmlAttr(config?.localUrl ?? "")}" />
+          <select class="btn" id="ss-bitrate" title="Stream quality">
+            <option value="" ${bitrate === "" ? "selected" : ""}>Lossless / Original</option>
+            <option value="320" ${bitrate === "320" ? "selected" : ""}>320 kbps MP3</option>
+            <option value="192" ${bitrate === "192" ? "selected" : ""}>192 kbps MP3</option>
+            <option value="128" ${bitrate === "128" ? "selected" : ""}>128 kbps MP3</option>
+          </select>
+        </div>
+        <div class="ss-row">
+          <select class="btn" id="ss-mode" title="Authentication method">
+            <option value="password" ${mode === "password" ? "selected" : ""}>Username + Password</option>
+            <option value="apiKey" ${mode === "apiKey" ? "selected" : ""}>OpenSubsonic API Key</option>
+          </select>
+          <input class="search" style="max-width:150px" id="ss-user" placeholder="Username" value="${escapeHtmlAttr(config?.username ?? "")}" />
+          <input class="search" style="max-width:170px" type="password" id="ss-pass" placeholder="Password" value="${escapeHtmlAttr(config?.password ?? "")}" />
+          <input class="search" style="max-width:220px" id="ss-key" placeholder="API Key" value="${escapeHtmlAttr(config?.apiKey ?? "")}" />
+        </div>
+        <div class="ss-row">
+          <button class="btn active" id="ss-test">Test Connection</button>
+          <button class="btn" id="ss-save">Save</button>
+          <button class="btn" id="ss-disconnect">Disconnect</button>
+          <span class="badge ${auth.connected ? "on" : ""}">${statusLabel}</span>
+        </div>
+      </div>
+    `;
+
+    const modeSelect = document.getElementById("ss-mode") as HTMLSelectElement;
+    const syncMode = () => {
+      const keyMode = modeSelect.value === "apiKey";
+      (document.getElementById("ss-user") as HTMLElement).style.display = keyMode ? "none" : "";
+      (document.getElementById("ss-pass") as HTMLElement).style.display = keyMode ? "none" : "";
+      (document.getElementById("ss-key") as HTMLElement).style.display = keyMode ? "" : "none";
+    };
+    modeSelect.onchange = syncMode;
+    syncMode();
+
+    document.getElementById("ss-test")!.onclick = async () => {
+      try {
+        const candidate = buildSubsonicConfigFromForm(readSubsonicForm());
+        widget.flash("TESTING SERVER...");
+        const result = await subsonic.testConnection(candidate);
+        setBannerNotice(result.message);
+        widget.flash(result.ok ? "SERVER OK" : "SERVER FAILED", 2600);
+      } catch (err) {
+        setBannerNotice(err instanceof Error ? err.message : "Invalid server settings");
+      }
+    };
+
+    document.getElementById("ss-save")!.onclick = async () => {
+      try {
+        const candidate = buildSubsonicConfigFromForm(readSubsonicForm());
+        widget.flash("CONNECTING SERVER...");
+        await subsonic.signIn(candidate);
+        setBannerNotice(null);
+        widget.flash("SERVER CONNECTED");
+        await refreshActiveSource(false);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Server connection failed";
+        setBannerNotice(msg);
+        widget.flash(msg, 2800);
+      }
+    };
+
+    document.getElementById("ss-disconnect")!.onclick = async () => {
+      await subsonic.signOut();
+      playlists = [];
+      activePlaylistId = "";
+      visibleTracks = [];
+      setBannerNotice(null);
+      widget.flash("SERVER DISCONNECTED");
+      await refreshActiveSource(false);
+    };
+  };
+
   const renderSourceActions = async (prov: MusicSourceProvider | undefined) => {
     if (activeSource === "queue") {
       sourceActionsEl.innerHTML = `<button class="btn" id="act-rdm-jump">Jump Random (RDM)</button><button class="btn" id="act-clear-q">Clear Queue</button>`;
       document.getElementById("act-rdm-jump")!.onclick = () => void triggerRdmAction(false);
       document.getElementById("act-clear-q")!.onclick = () => void queue.setQueue([], 0);
+      return;
+    }
+
+    if (activeSource === "subsonic") {
+      await renderSubsonicPanel();
       return;
     }
 
@@ -985,7 +1107,11 @@ async function bootstrap(): Promise<void> {
           </div>`
           )
           .join("")
-      : `<div class="empty">No tracks loaded for this source yet.</div>`;
+      : `<div class="empty">${
+          activeSource === "subsonic"
+            ? "Search by title, artist, or album to browse this server."
+            : "No tracks loaded for this source yet."
+        }</div>`;
 
     playlistListEl.querySelectorAll<HTMLElement>("[data-pl]").forEach((el) => {
       el.onclick = () => {
@@ -1044,6 +1170,9 @@ async function bootstrap(): Promise<void> {
 
   const refreshActiveSource = async (rescanLocal = false) => {
     renderSourceTabs();
+    if (drawerOpen && drawerTab === "library") {
+      void bridge.setDrawerHeight(activeSource === "subsonic" ? 400 : 320);
+    }
     const prov = activeSource === "queue" ? undefined : registry.get(activeSource);
     await renderSourceActions(prov);
 
@@ -1079,8 +1208,26 @@ async function bootstrap(): Promise<void> {
     widget.flash(on ? "RDM: ON" : "RDM: OFF");
   };
 
+  let nowPlayingSubsonicId: string | null = null;
+  const scrobbledSubsonicIds = new Set<string>();
+
   queue.subscribe((snap) => {
     const t = snap.currentTrack;
+
+    if (t?.source === "subsonic") {
+      if (nowPlayingSubsonicId !== t.id) {
+        nowPlayingSubsonicId = t.id;
+        void subsonic.scrobble(t, false).catch(() => {});
+      } else if (
+        !scrobbledSubsonicIds.has(t.id) &&
+        snap.durationMs > 0 &&
+        snap.positionMs >= snap.durationMs / 2
+      ) {
+        scrobbledSubsonicIds.add(t.id);
+        void subsonic.scrobble(t, true).catch(() => {});
+      }
+    }
+
     const ticker = t
       ? `${t.artists.join(", ")} - ${t.title} (${formatTime(snap.positionMs)}/${formatTime(snap.durationMs)})`
       : "";
@@ -1223,6 +1370,18 @@ async function bootstrap(): Promise<void> {
       await spotifyPremium.signIn({ clientId: cid });
     },
     signOutSpotify: () => spotifyPremium.signOut(),
+    getServerStatus: () => {
+      const cfg = subsonic.getServerConfig();
+      return cfg
+        ? { configured: true, label: `Self-hosted: ${cfg.serverUrl}` }
+        : { configured: false };
+    },
+    openServerPanel: async () => {
+      await setupWizard?.close();
+      activeSource = "subsonic";
+      await applyDrawerLayout(true, "library");
+      await refreshActiveSource(false);
+    },
     openExternal: (url) => bridge.openExternal(url),
     copyText: (text) => bridge.copyText(text),
     pickCustomSkin: () => bridge.skinPickCustom(),

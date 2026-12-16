@@ -1,7 +1,12 @@
 name: Release Desktop (Windows)
 
 on:
+  # Release workflow is tag-driven only: a `v*` tag push, or a manual dispatch.
+  # `branches-ignore: ["**"]` explicitly excludes every branch ref, so normal
+  # commits pushed to `main` never create a zero-job "No jobs were run" run.
   push:
+    branches-ignore:
+      - "**"
     tags:
       - "v*"
   workflow_dispatch:

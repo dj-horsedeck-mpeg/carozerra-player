@@ -66,8 +66,15 @@ export interface AuthState {
 export interface AuthParams {
   clientId?: string;
   serverUrl?: string;
-  username?: string;
-  password?: string;
+  username?: string | null;
+  password?: string | null;
+  /** Optional LAN URL used for self-hosted (Subsonic / OpenSubsonic) failover. */
+  localUrl?: string | null;
+  /** OpenSubsonic `apiKeyAuthentication` extension key. */
+  apiKey?: string | null;
+  authMode?: "token" | "password" | "apiKey";
+  /** `null` = direct lossless stream; otherwise transcode at this bitrate. */
+  bitrateKbps?: number | null;
 }
 
 export type ResolvedPlayback =

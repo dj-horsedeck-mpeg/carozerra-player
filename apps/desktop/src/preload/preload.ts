@@ -32,6 +32,12 @@ export interface SaveImportedPlaylistPayload {
   missingCount: number;
 }
 
+export interface SubsonicFetchPayload {
+  ok: boolean;
+  status: number;
+  body: string;
+}
+
 export interface CarozerraDesktopBridge {
   getFlavor(): Promise<BuildFlavor>;
   isSelftest(): Promise<boolean>;
@@ -47,6 +53,11 @@ export interface CarozerraDesktopBridge {
   kvSet(key: string, val: unknown): Promise<void>;
   kvDel(key: string): Promise<void>;
   oauthSpotifyPkce(authUrl: string): Promise<{ code: string; redirectUri: string }>;
+  subsonicFetch(
+    url: string,
+    headers?: Record<string, string>,
+    timeoutMs?: number
+  ): Promise<SubsonicFetchPayload>;
   localList(): Promise<LocalLibrarySnapshot>;
   localRescan(): Promise<LocalLibrarySnapshot>;
   localDetectItunes(): Promise<ItunesDiscoveryResult>;
@@ -98,6 +109,8 @@ const bridge: CarozerraDesktopBridge = {
   kvSet: (k, v) => ipcRenderer.invoke("kv:set", k, v),
   kvDel: (k) => ipcRenderer.invoke("kv:del", k),
   oauthSpotifyPkce: (url) => ipcRenderer.invoke("oauth:spotify-pkce", url),
+  subsonicFetch: (url, headers, timeoutMs) =>
+    ipcRenderer.invoke("subsonic:fetch", { url, headers, timeoutMs }),
   localList: () => ipcRenderer.invoke("local:list"),
   localRescan: () => ipcRenderer.invoke("local:rescan"),
   localDetectItunes: () => ipcRenderer.invoke("local:detect-itunes"),

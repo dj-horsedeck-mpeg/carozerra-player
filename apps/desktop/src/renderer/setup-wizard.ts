@@ -114,6 +114,10 @@ export interface SetupWizardDeps {
   pickLkdFolder: () => Promise<number>;
   importDroppedLkdFiles: (files: Array<{ name: string; bytes: Uint8Array }>) => Promise<number>;
   getClipSummary: () => { totalClips: number; hasCustomSkin: boolean };
+  /** Optional (non-blocking) self-hosted OpenSubsonic server status. */
+  getServerStatus?: () => { configured: boolean; label?: string };
+  /** Optional: close the wizard and open the Library drawer's server panel. */
+  openServerPanel?: () => Promise<void>;
   onOpenChange: (open: boolean) => Promise<void>;
   onLibraryChanged: () => Promise<void>;
   onFlash: (msg: string) => void;
@@ -183,6 +187,7 @@ export class SetupWizardController {
       })),
       Promise.resolve(this.deps.getClipSummary()),
     ]);
+    const server = this.deps.getServerStatus?.() ?? { configured: false };
 
     const stepTitles: Array<{ id: WizardStep; label: string }> = [
       { id: 1, label: "1. Local / iTunes Music" },
@@ -236,6 +241,12 @@ export class SetupWizardController {
           <span class="badge">
             ${sp.widevineOk ? "Built-in Audio (Widevine) active" : "Spotify Connect ready (keep Spotify open on PC/phone — or match to Local Library)"}
           </span>
+        </div>
+        <div class="wiz-row">
+          <span class="badge ${server.configured ? "on" : ""}">
+            ${server.configured ? escapeHtml(server.label || "Self-hosted server connected") : "Self-hosted server not connected (optional)"}
+          </span>
+          <button class="btn" id="wiz-open-server">Connect Self-Hosted Server (Navidrome / Aurral)</button>
         </div>
       `;
     } else {
@@ -421,6 +432,9 @@ export class SetupWizardController {
       await this.deps.onLibraryChanged();
       this.statusNote = "Signed out of Spotify.";
       await this.render();
+    });
+    document.getElementById("wiz-open-server")?.addEventListener("click", () => {
+      void this.deps.openServerPanel?.();
     });
   }
 
