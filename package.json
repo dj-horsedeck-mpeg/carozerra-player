@@ -10,6 +10,7 @@
     "test": "pnpm -r test",
     "build:desktop": "pnpm --filter @carozerra/desktop build",
     "dev:desktop": "pnpm --filter @carozerra/desktop dev",
+    "dev:companion": "pnpm --filter @carozerra/companion dev",
     "desktop:shortcut": "pnpm --filter @carozerra/desktop shortcut",
     "desktop:dist:win": "pnpm --filter @carozerra/desktop dist:win"
   },

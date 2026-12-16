@@ -7,8 +7,7 @@ export default tseslint.config(
       "**/dist/**",
       "**/node_modules/**",
       "references/**",
-      "apps/mobile/**",
-      "apps/companion/**"
+      "apps/mobile/**"
     ]
   },
   js.configs.recommended,

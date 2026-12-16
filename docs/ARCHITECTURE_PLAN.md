@@ -4,9 +4,9 @@
 
 ### 1.1 Implemented Baseline (Phases 1–2 Desktop)
 As documented in [README.md](../README.md), the repository already has a working Desktop baseline:
-- **Shared Core (`packages/core`) & Faceplate (`packages/faceplate`):** `.lkd` decoder, `256 × 64` OEL phosphor glow/scanline renderer, MIT-clean SVG vector faceplate, 18-control geometry (`RDM` Fisher-Yates shuffle included), `QueueEngine`, Spotify rate-limiter/cache, and `LocalMusicProvider` / `SpotifyPremiumProvider` / `AppleMusicProvider` (`MusicKit JS v3`) + `BUILD_FLAVOR=personal` stubs (`SpotifyFreeProvider`, `YouTubeMusicProvider`).
+- **Shared Core (`packages/core`) & Faceplate (`packages/faceplate`):** `.lkd` decoder, `256 × 64` OEL phosphor glow/scanline renderer, MIT-clean SVG vector faceplate, 18-control geometry (`RDM` Fisher-Yates shuffle included), `QueueEngine`, Spotify rate-limiter/cache, and `LocalMusicProvider` / `SpotifyPremiumProvider` / `AppleMusicProvider` (`MusicKit JS v3`) / `SubsonicProvider` (OpenSubsonic `1.16.1`) + `BUILD_FLAVOR=personal` stubs (`SpotifyFreeProvider`, `YouTubeMusicProvider`).
 - **Desktop (`apps/desktop`):** Castlabs Electron (`v45.2.1+wvcus`), iTunes/Apple Music folder & `Library.xml` auto-detect, HTTP byte-range streaming, PKCE loopback OAuth (`127.0.0.1:43821/callback`), Clip Gallery, and VMP packaging script (`apps/desktop/scripts/package-vmp.mjs`).
-- **Pending Stubs:** `SubsonicProviderStub`, `apps/mobile` placeholder, `apps/companion` (not yet scaffolded), and a 1-click `.exe` installer.
+- **Pending Stubs:** `apps/mobile` placeholder, `apps/companion` (not yet scaffolded), and the `apps/desktop` packaging validation for release artifacts.
 
 ### 1.2 Finalized Architectural Decisions
 1. **Stack:** **Shared TypeScript Core (`packages/core`) + Castlabs Electron Desktop (`apps/desktop`) + Expo / React Native (`react-native-nitro-player`) Mobile/CarPlay/Android Auto (`apps/mobile`)** (`pnpm` workspace monorepo).
@@ -153,6 +153,23 @@ Every endpoint responds under `/rest/<endpoint>` and `/rest/<endpoint>.view` in 
 | **`adrbn/aura` (iOS / macOS / CarPlay)** | **Full:** Connects via `u/t/s` (`c=Aura`, `f=json`); receives `openSubsonic: true`, `getAlbumList2`, `getArtists`, `getPlaylists`, `getLyricsBySongId`, `replayGain`, `savePlayQueue`, and `format=raw`/MP3 `stream` | **Full (Native Reference Target):** 100% supported | **Compatible:** `u/t/s` + Subsonic `1.16.1` endpoints (`getAlbumList2`, `getPlaylists`, `search3`, `stream`, `getLyricsBySongId`) |
 | **`aurral-pocket` (Expo Mobile + CarPlay)** | **Full:** Connects via `u/t/s` or `apiKey`; core Subsonic endpoints work cleanly *(Aurral-specific `/api/*` Flows/Discovery routes require Aurral itself)* | **Subsonic Mode / Limited:** Pocket expects Aurral's extended `/api/*` endpoints for Flows/Discover | **Full (Native Reference Target):** 100% supported |
 
+### 5.4 Delivered: Phase 3A.2 (`apps/companion` Hono + SQLite Server)
+
+`apps/companion` is an optional MIT-licensed OpenSubsonic `1.16.1` server built with Hono, Node's built-in SQLite (`node:sqlite`), and `music-metadata`:
+
+- **Library mirroring:** Scans `.mp3`, `.m4a`, `.flac`, `.wav`, `.ogg`, `.opus` (plus `.aac`, `.aiff`, `.wma`, `.ape`, `.wv`, `.dsf`), skips FairPlay `.m4p` / DRM files, reads folder covers and sidecar `.lrc` lyrics, and imports iTunes `Library.xml` playlists by matching file paths/metadata.
+- **OpenSubsonic contract:** `/rest/<endpoint>` and `/rest/<endpoint>.view` with `f=json` or XML fallback; `u/t/s` token, `p` plain/`enc:<hex>`, and `apiKey` auth; `getOpenSubsonicExtensions` advertises `apiKeyAuthentication`, `formPost`, `songLyrics`, `transcodeOffset`, `indexBasedQueue`.
+- **Streaming:** Raw files served with HTTP `206` Partial Content + CORS for Web Audio meters; optional `ffmpeg` transcoding to MP3/AAC when `maxBitRate` / `format=mp3` is requested (covers iOS-unplayable Ogg/Opus/WMA/APE/WV/DSF).
+- **Quickstart:**
+  ```powershell
+  $env:COMPANION_MUSIC_DIRS = "C:\Users\You\Music"
+  $env:COMPANION_USER = "carozerra"
+  $env:COMPANION_PASS = "change-me"   # or COMPANION_API_KEY for apiKey auth
+  pnpm --filter @carozerra/companion dev
+  ```
+  Then point Carozerra Desktop's **Subsonic** panel at `http://127.0.0.1:4533` (or the printed LAN URL for **Aura** on iPhone/CarPlay and **aurral-pocket**) with the same credentials. See `apps/companion/README.md` for all env vars and firewall notes.
+- **Verification:** `apps/companion` Vitest suite covers JSON/XML contracts, all three auth modes, HTTP `206` byte-range streaming, cover art, lyrics, playlists, `.m4p` skipping, and a cross-package round-trip through `@carozerra/core`'s `SubsonicProvider`.
+
 ---
 
 ## 6. Cross-Platform Feasibility Matrix (All 4 Sources × All 4 Targets)
@@ -207,9 +224,16 @@ Every endpoint responds under `/rest/<endpoint>` and `/rest/<endpoint>.view` in 
   - Built in-app **First-Run Setup Wizard** (Local/iTunes 1-click scan, 1-click copy `http://127.0.0.1:43821/callback`, Spotify Client ID setup + automatic Spotify Connect fallback, and 1-click Pioneer skin/clip pack downloader & drop zone).
   - Added `.github/workflows/release.yml` building `BUILD_FLAVOR=store`, running `--selftest`, optional `EVS_*` VMP signing hook, and publishing `Carozerra-Setup-*-x64.exe` + `SHA256SUMS.txt` to GitHub Releases.
 
-### Up Next: Phase 3A — OpenSubsonic `1.16.1` Client & Shared Companion Server (`apps/companion`)
+### Delivered: Phase 3A.1 — OpenSubsonic `1.16.1` Client (`SubsonicProvider`)
+- **Delivered:**
+  - `packages/core/src/providers/subsonic/` — pure-TypeScript MD5 + UTF-8 hex (`node:crypto`-free), config normalization, `u/t/s` + `p=enc:` + OpenSubsonic `apiKey` auth, and `SubsonicClient` transport with LAN↔WAN failover (`localURL` probe, `probeTtlMs` cache, retry only on transport errors).
+  - `packages/core/src/providers/subsonic-provider.ts` — `MusicSourceProvider` mapping (`ping`, `getPlaylists`, `getPlaylist`, `getAlbumList2`, `getAlbum`, `search3`, `stream` raw/transcode, `getCoverArt`, `getLyricsBySongId` + legacy `getLyrics`, non-fatal `scrobble`), persisted at KV key `ss:config`.
+  - Desktop Library drawer **Self-Hosted Server** panel (Server URL, optional LAN URL, username/password or API key, bitrate, Test Connection, Save, Disconnect) proxied through the main-process `subsonic:fetch` IPC, plus `RDM`-aware queue playback and now-playing/50% scrobbles.
+  - Setup Wizard Step 2 shows a non-blocking self-hosted server badge + **Connect Self-Hosted Server** button.
+  - Tests: `packages/core/src/__tests__/subsonic-provider.test.ts` (33 cases), opt-in `subsonic-integration.test.ts` against a live server, and `apps/desktop/src/__tests__/subsonic-panel.test.ts` (6 cases). Verified live against `https://demo.navidrome.org`.
+
+### Up Next: Phase 3A.2 — Shared Companion Server (`apps/companion`)
 - **Deliverables:**
-  - **3A.1:** Replace `SubsonicProviderStub` in `packages/core` with full `SubsonicProvider` (`u/t/s` + `apiKey`, LAN/WAN `localURL` failover, `stream` raw/transcode negotiation, `getLyricsBySongId` + LRCLIB, offline writeback queue). Test immediately against Navidrome/Aurral.
   - **3A.2:** Build `apps/companion` (Hono + SQLite OpenSubsonic `1.16.1` server): exposes Local/iTunes libraries, `ffmpeg`/`music-metadata` verification, `stream`/`download`/`getCoverArt`, `getLyricsBySongId`, `savePlayQueue`/`getPlayQueue`, and optional `personal`-mode Spotify Free/YTM resolvers.
 - **Exit Criteria:** `carozerra-player` Desktop, `adrbn/aura` (iPhone/CarPlay), and `aurral-pocket` all connect to `apps/companion` and stream/browse/scrobble interoperably.
 

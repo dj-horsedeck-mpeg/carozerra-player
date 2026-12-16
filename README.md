@@ -19,7 +19,7 @@
 | **Apple Music** | **Implemented (Desktop)** | **Untested live** (author does not have an Apple Music subscription). Built on MusicKit JS v3; requires your own Apple Developer Token. |
 | **YouTube Music** | **Implemented (`personal`)** | **Untested live** (author does not use YouTube Music). Gated to `BUILD_FLAVOR=personal` via hidden Electron window (`ytm-bridge.ts`). |
 | **Spotify (Free) Scraper** | **Implemented (`personal`)** | **Untested live / Experimental.** Locked behind an explicit opt-in toggle (*"Experimental Bridge — Throwaway Free Account Only"*) so you never sign a paid Premium account into it by mistake. |
-| **Subsonic / Aurral Server** | **Stub** | `SubsonicProviderStub` only; companion server (`apps/companion`) is scheduled for Phase 3. |
+| **Subsonic / Aurral / Companion Server** | **Implemented (Desktop + Companion)** | **Tested against Navidrome + local companion integration tests.** Desktop `SubsonicProvider` supports `u`/`t`/`s`, `p=enc:`, `apiKey`, LAN failover, playlists/albums/search/lyrics/streams, and scrobbles. The optional self-hosted Hono + SQLite OpenSubsonic `1.16.1` server in `apps/companion` mirrors local/iTunes libraries for Desktop, Aura/CarPlay, and aurral-pocket. |
 | **iOS, Android & CarPlay** | **Stub / Planned** | Placeholder `apps/mobile` directory; scheduled for Phases 3–4 (see [Architecture Plan](./docs/ARCHITECTURE_PLAN.md)). |
 
 ---
@@ -112,6 +112,18 @@ If you want to use **only the Carozerra faceplate** on your desktop **without ha
    - At first, it displays all available Pioneer OEL `.lkd` animations so you can preview them and pin your 6 favorites directly to physical faceplate preset buttons **`1`–`6`**.
 2. Click the **`Library (L)`** tab at the top-left of that drawer (or press **`L`** / click **`ENT`** on the faceplate directly) to display your music sources (**Local / iTunes**, **Spotify (Premium)**, **Apple Music**, etc.).
 3. Click **`Spotify (Premium)`**—once your Spotify connection is set up (Step 3), your Spotify playlists and Liked Songs will appear right inside the drawer ready to play or **Import to Local**.
+4. Click **`Subsonic`** to play from your own Navidrome / Aurral / OpenSubsonic `1.16.1` server. Enter the **Server URL** (e.g. `https://music.example.com`), an optional **LAN URL** for `http://192.168.1.10:4533` home failover, then either a **username + password** (salted token auth) or an **OpenSubsonic API key**. Press **Test Connection** → **Save**, then search or open a playlist. Try the public demo to sanity-check your setup: `https://demo.navidrome.org` with user/pass `demo` / `demo`.
+
+### Optional: Self-Hosted Companion Server for Desktop + Phone (`apps/companion`)
+Want to serve your own local/iTunes music folder to Carozerra Desktop, **Aura** on iPhone/CarPlay, and **aurral-pocket** without Navidrome? Start the bundled OpenSubsonic `1.16.1` Hono + SQLite server:
+```powershell
+pnpm install
+$env:COMPANION_MUSIC_DIRS = "C:\Users\You\Music"
+$env:COMPANION_USER = "carozerra"
+$env:COMPANION_PASS = "change-me"
+pnpm --filter @carozerra/companion dev
+```
+The CLI prints a LAN URL like `http://192.168.1.20:4533` — enter that URL (or `http://127.0.0.1:4533` for Desktop) as a Subsonic server in Carozerra Desktop, Aura, or aurral-pocket with the same username/password (or set `COMPANION_API_KEY` for `apiKey` auth). See [apps/companion/README.md](./apps/companion/README.md) for env vars, ffmpeg transcoding, and firewall tips.
 
 ---
 
@@ -145,9 +157,10 @@ See [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) for the full techni
 ### Completed
 - **Phases 1–2 — Desktop Player MVP & Sources:** `.lkd` animation decoder (all 83 Pioneer clip sizes), MIT vector SVG faceplate + 256×64 OEL HUD renderer, Local/iTunes Music + `Library.xml`, Spotify Premium PKCE + rate limiter/cache + Widevine/Connect, Apple MusicKit JS, `RDM` Fisher-Yates shuffle, and `BUILD_FLAVOR` isolation.
 - **Phase 2.5 — 1-Click Windows `.exe` Installer & First-Run Setup Wizard:** Compact `BUILD_FLAVOR=store` NSIS installer (`Carozerra-Setup-0.1.0-x64.exe`, ~108 MB), `SHA256SUMS.txt`, automated GitHub Actions release pipeline ([`.github/workflows/release.yml`](./.github/workflows/release.yml)), and guided Setup Wizard with 1-click Pioneer faceplate/clip pack installation.
+- **Phase 3A.1 — OpenSubsonic `1.16.1` Client (`SubsonicProvider`):** Bring-your-own Navidrome / Aurral / any OpenSubsonic server in the Library drawer, with salted token + `p=enc:` + `apiKey` auth, optional LAN-URL failover, `search3`, albums/playlists, lossless or bitrate-capped streams, synced lyrics, and non-fatal scrobbles. Verified against `demo.navidrome.org`.
+- **Phase 3A.2 — Companion OpenSubsonic `1.16.1` Server (`apps/companion`):** Optional self-hosted Hono + SQLite server scanning local/iTunes libraries, importing `Library.xml` playlists, serving HTTP `206` Range streams with optional ffmpeg MP3/AAC transcoding, and interoperating with Carozerra Desktop, Aura/CarPlay, and aurral-pocket via `u/t/s`, `p=enc:`, and `apiKey` auth.
 
 ### Up Next
-- **Phase 3A — OpenSubsonic `1.16.1` Client & Companion Server (`apps/companion`):** `SubsonicProvider` for Navidrome/Aurral servers plus an optional self-hosted Hono + SQLite OpenSubsonic `1.16.1` server sharing Local/iTunes libraries across Desktop and Mobile.
 - **Phase 3B — iOS & Android Mobile App (`apps/mobile`):** Portrait library view + landscape dashboard Pioneer faceplate mode, background/lock-screen playback, and offline audio caching.
 - **Phase 4 — Apple CarPlay & Android Auto:** CarPlay `CPTabBarTemplate` / `CPListTemplate` / `CPNowPlayingTemplate` integration, Android Auto `MediaBrowserService`, and App Store / Play Store `BUILD_FLAVOR=store` builds.
 - **Phase 5 — Custom Skins, Synced Lyrics & Cross-Platform Installers:** `.lrc` + LRCLIB synced lyrics on the OEL `TEXT` ticker, community skin-pack manifests, and macOS/Linux installers (`.dmg`, `.AppImage`, `.deb`).
