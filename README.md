@@ -26,7 +26,8 @@
 
 ## Quick Start: 1-Click Windows `.exe` Installer (No Coding Tools Needed)
 
-1. Download **`Carozerra-Setup-0.1.0-x64.exe`** (or latest) from [**GitHub Releases**](https://github.com/dj-horsedeck-mpeg/carozerra-player/releases/latest) *(no Node.js, Python, or PowerShell required)*.
+1. Download **`Carozerra-Setup-0.2.0-x64.exe`** (or latest) from [**GitHub Releases**](https://github.com/dj-horsedeck-mpeg/carozerra-player/releases/latest) *(no Node.js, Python, or PowerShell required)*.
+   - **New in `v0.2.0`:** adds the OpenSubsonic `1.16.1` client (`SubsonicProvider`) for Navidrome / Aurral / any OpenSubsonic server, plus the optional self-hosted OpenSubsonic `1.16.1` server in `apps/companion`.
    - Optional checksum verification in PowerShell:
      ```powershell
      Get-FileHash .\Carozerra-Setup-*-x64.exe -Algorithm SHA256
@@ -156,7 +157,8 @@ See [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) for the full techni
 
 ### Completed
 - **Phases 1–2 — Desktop Player MVP & Sources:** `.lkd` animation decoder (all 83 Pioneer clip sizes), MIT vector SVG faceplate + 256×64 OEL HUD renderer, Local/iTunes Music + `Library.xml`, Spotify Premium PKCE + rate limiter/cache + Widevine/Connect, Apple MusicKit JS, `RDM` Fisher-Yates shuffle, and `BUILD_FLAVOR` isolation.
-- **Phase 2.5 — 1-Click Windows `.exe` Installer & First-Run Setup Wizard:** Compact `BUILD_FLAVOR=store` NSIS installer (`Carozerra-Setup-0.1.0-x64.exe`, ~108 MB), `SHA256SUMS.txt`, automated GitHub Actions release pipeline ([`.github/workflows/release.yml`](./.github/workflows/release.yml)), and guided Setup Wizard with 1-click Pioneer faceplate/clip pack installation.
+- **Phase 2.5 — 1-Click Windows `.exe` Installer & First-Run Setup Wizard:** Compact `BUILD_FLAVOR=store` NSIS installer (`Carozerra-Setup-0.2.0-x64.exe`, ~108 MB), `SHA256SUMS.txt`, automated GitHub Actions release pipeline ([`.github/workflows/release.yml`](./.github/workflows/release.yml)), and guided Setup Wizard with 1-click Pioneer faceplate/clip pack installation.
+- **v0.2.0 Release — OpenSubsonic `1.16.1` Support:** Adds the OpenSubsonic `1.16.1` client (`SubsonicProvider`) to Carozerra Desktop and the optional self-hosted OpenSubsonic `1.16.1` companion server (`apps/companion`) for serving your local/iTunes library to Desktop, Aura/CarPlay, and aurral-pocket.
 - **Phase 3A.1 — OpenSubsonic `1.16.1` Client (`SubsonicProvider`):** Bring-your-own Navidrome / Aurral / any OpenSubsonic server in the Library drawer, with salted token + `p=enc:` + `apiKey` auth, optional LAN-URL failover, `search3`, albums/playlists, lossless or bitrate-capped streams, synced lyrics, and non-fatal scrobbles. Verified against `demo.navidrome.org`.
 - **Phase 3A.2 — Companion OpenSubsonic `1.16.1` Server (`apps/companion`):** Optional self-hosted Hono + SQLite server scanning local/iTunes libraries, importing `Library.xml` playlists, serving HTTP `206` Range streams with optional ffmpeg MP3/AAC transcoding, and interoperating with Carozerra Desktop, Aura/CarPlay, and aurral-pocket via `u/t/s`, `p=enc:`, and `apiKey` auth.
 

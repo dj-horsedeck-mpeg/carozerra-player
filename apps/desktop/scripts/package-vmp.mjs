@@ -8,6 +8,9 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(desktopRoot, "../..");
+const desktopPkg = JSON.parse(
+  fs.readFileSync(path.join(desktopRoot, "package.json"), "utf8")
+);
 
 function loadRepoDotEnv() {
   const envPath = path.join(repoRoot, ".env");
@@ -83,7 +86,7 @@ fs.writeFileSync(
     {
       name: "carozerra-player",
       productName: "Carozerra",
-      version: "0.1.0",
+      version: desktopPkg.version,
       main: "main.cjs",
     },
     null,

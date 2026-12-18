@@ -1,7 +1,7 @@
 /** Subsonic/OpenSubsonic envelope + XML fallback serializer. */
 
 export const OPENSUBSONIC_VERSION = "1.16.1";
-export const COMPANION_VERSION = "0.1.0";
+export const COMPANION_VERSION = "0.2.0";
 
 export type SubsonicPayload = Record<string, unknown>;
 

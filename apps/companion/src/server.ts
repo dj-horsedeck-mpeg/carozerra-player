@@ -436,7 +436,7 @@ export function createCompanionApp(options: CompanionAppOptions): CompanionApp {
       name: "Carozerra Companion",
       openSubsonic: true,
       version: OPENSUBSONIC_VERSION,
-      companionVersion: "0.1.0",
+      companionVersion: "0.2.0",
       hint: "Connect with any Subsonic / OpenSubsonic 1.16.1 client at /rest/ping.view",
     })
   );
