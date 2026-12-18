@@ -482,7 +482,16 @@ export class LocalLibraryService {
       return id;
     };
 
-    const walkDir = (dir: string, rootFolder: string, depth = 0) => {
+    const yieldTick = () => new Promise<void>((r) => setImmediate(r));
+    let sinceYield = 0;
+    const maybeYield = async () => {
+      if (++sinceYield >= 40) {
+        sinceYield = 0;
+        await yieldTick();
+      }
+    };
+
+    const walkDir = async (dir: string, rootFolder: string, depth = 0) => {
       if (depth > 10) return;
       let items: fs.Dirent[];
       try {
@@ -492,16 +501,22 @@ export class LocalLibraryService {
       }
       for (const item of items) {
         const full = path.join(dir, item.name);
-        if (item.isDirectory()) walkDir(full, rootFolder, depth + 1);
-        else if (item.isFile()) indexFile(full, rootFolder);
+        if (item.isDirectory()) await walkDir(full, rootFolder, depth + 1);
+        else if (item.isFile()) {
+          indexFile(full, rootFolder);
+          await maybeYield();
+        }
       }
     };
 
     for (const folder of this.config.folders) {
-      if (fs.existsSync(folder)) walkDir(folder, folder);
+      if (fs.existsSync(folder)) await walkDir(folder, folder);
     }
     for (const file of this.config.looseFiles) {
-      if (fs.existsSync(file)) indexFile(file, path.dirname(file));
+      if (fs.existsSync(file)) {
+        indexFile(file, path.dirname(file));
+        await maybeYield();
+      }
     }
 
     const playlists: LocalPlaylistRecord[] = [];
@@ -552,6 +567,7 @@ export class LocalLibraryService {
           if (localId) {
             xmlIdToLocalId.set(itunesId, localId);
           }
+          await maybeYield();
         }
         for (const pl of parsed.playlists) {
           const trackIds = pl.trackIds

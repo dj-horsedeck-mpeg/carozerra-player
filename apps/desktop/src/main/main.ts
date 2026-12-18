@@ -10,6 +10,27 @@ import { LocalLibraryService } from "./local-library.js";
 import { getSpotifyRedirectUri, runOAuthLoopback } from "./oauth-loopback.js";
 import { extractZipEntries } from "./zip-extract.js";
 
+// Attach before any other bootstrap work: a packaged Windows build has no
+// attached console, so if a parent pipe (terminal, CI log capture, launcher)
+// closes mid-log the stream emits EPIPE. Without a listener Node promotes that
+// to an uncaught exception and shows a modal crash dialog. Ignore EPIPE and
+// degrade any other stream error to a one-shot best-effort note.
+let streamErrorReported = false;
+for (const stream of [process.stdout, process.stderr]) {
+  stream?.on("error", (err: NodeJS.ErrnoException) => {
+    if (err?.code === "EPIPE") return;
+    if (streamErrorReported) return;
+    streamErrorReported = true;
+    try {
+      process.emitWarning(
+        `[desktop] ${err?.code ?? "stream error"}: ${err?.message ?? String(err)}`
+      );
+    } catch {
+      // Reporting is best-effort; never let it become a second failure.
+    }
+  });
+}
+
 loadLocalDotEnv([
   process.cwd(),
   path.resolve(__dirname, "../../.."),
@@ -59,6 +80,22 @@ if (!selftestArgEarly && !userDataOverride) {
 }
 app.setName("carozerra-player");
 app.setPath("userData", DEDICATED_USER_DATA);
+app.commandLine.appendSwitch("proxy-bypass-list", "127.0.0.1,localhost,<-loopback>");
+
+const STARTUP_LOG_PATH = path.join(DEDICATED_USER_DATA, "startup.log");
+function bootLog(msg: string): void {
+  if (selftestArgEarly) return;
+  try {
+    fs.mkdirSync(DEDICATED_USER_DATA, { recursive: true });
+    fs.appendFileSync(
+      STARTUP_LOG_PATH,
+      `[${new Date().toISOString()}] pid=${process.pid} ${msg}\n`,
+      "utf8"
+    );
+  } catch {
+    // ignore startup log errors
+  }
+}
 
 const FACE_W = Math.round(BASE_W * 0.6); // ~935
 const FACE_H = Math.round(BASE_H * 0.6); // ~302
@@ -130,6 +167,7 @@ async function runSelftest(win: BrowserWindow, outPath: string): Promise<number>
 
 let rendererServer: http.Server | null = null;
 let rendererOrigin = "";
+let rendererServerHits = 0;
 
 async function startRendererServer(): Promise<string> {
   if (rendererServer) return rendererOrigin;
@@ -141,9 +179,11 @@ async function startRendererServer(): Promise<string> {
   ]);
   await new Promise<void>((resolve, reject) => {
     const srv = http.createServer((req, res) => {
+      rendererServerHits++;
       const rel = decodeURIComponent(
         new URL(req.url || "/", "http://127.0.0.1").pathname
       ).replace(/^\/+/, "") || "index.html";
+      bootLog(`rendererServer req ${req.method ?? "GET"} /${rel}`);
       const mime = ALLOWED.get(rel);
       if (!mime) {
         res.writeHead(404);
@@ -156,7 +196,10 @@ async function startRendererServer(): Promise<string> {
         res.end("Not found");
         return;
       }
-      res.writeHead(200, { "Content-Type": mime });
+      res.writeHead(200, {
+        "Content-Type": mime,
+        "Cache-Control": "no-store",
+      });
       res.end(fs.readFileSync(filePath));
     });
     srv.once("error", (err: NodeJS.ErrnoException) => {
@@ -182,6 +225,22 @@ async function startRendererServer(): Promise<string> {
   return rendererOrigin;
 }
 
+function bringToFront(w: BrowserWindow): void {
+  if (w.isDestroyed()) return;
+  if (w.isMinimized()) w.restore();
+  w.setAlwaysOnTop(true, "floating");
+  w.show();
+  w.moveTop();
+  w.focus();
+  setTimeout(() => {
+    if (!w.isDestroyed()) {
+      w.setAlwaysOnTop(false);
+      w.moveTop();
+      w.focus();
+    }
+  }, 500);
+}
+
 async function createWindow(selftestOut: string | null): Promise<BrowserWindow> {
   const iconPath =
     [
@@ -199,8 +258,8 @@ async function createWindow(selftestOut: string | null): Promise<BrowserWindow> 
     hasShadow: false,
     backgroundColor: "#00000000",
     resizable: true,
-    show: true,
-    opacity: selftestOut ? 0 : 1,
+    show: Boolean(selftestOut),
+    ...(selftestOut ? { opacity: 0 } : {}),
     focusable: selftestOut === null,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -211,11 +270,36 @@ async function createWindow(selftestOut: string | null): Promise<BrowserWindow> 
       backgroundThrottling: false,
     },
   });
+  mainWindow = win;
+  bootLog(`createWindow BrowserWindow created id=${win.id}`);
 
   win.setAspectRatio(BASE_W / BASE_H);
 
+  win.webContents.on("did-start-loading", () => {
+    bootLog("webContents did-start-loading");
+  });
+  win.webContents.on("dom-ready", () => {
+    bootLog("webContents dom-ready");
+  });
+  win.webContents.on("did-finish-load", () => {
+    bootLog(`webContents did-finish-load title="${win.getTitle()}"`);
+  });
   win.webContents.on("did-fail-load", (_ev, code, desc, url) => {
+    bootLog(`webContents did-fail-load (${code}): ${desc} @ ${url}`);
     console.error(`[desktop] did-fail-load (${code}): ${desc} @ ${url}`);
+  });
+  win.webContents.on("render-process-gone", (_ev, details) => {
+    bootLog(`webContents render-process-gone reason=${details.reason} exit=${details.exitCode}`);
+  });
+  let isReadyToShow = false;
+  let resolveReadyToShow: (() => void) | null = null;
+  const readyToShowPromise = new Promise<void>((r) => {
+    resolveReadyToShow = r;
+  });
+  win.once("ready-to-show", () => {
+    isReadyToShow = true;
+    resolveReadyToShow?.();
+    bootLog("win ready-to-show");
   });
 
   win.webContents.on("context-menu", () => {
@@ -239,11 +323,54 @@ async function createWindow(selftestOut: string | null): Promise<BrowserWindow> 
   });
 
   const origin = await startRendererServer();
-  await win.loadURL(`${origin}/index.html`);
+  bootLog(`startRendererServer ready origin=${origin}; calling loadURL`);
+  let loadErr: unknown = null;
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const hitsBefore = rendererServerHits;
+    let settled = false;
+    let domReady = false;
+    const onDomReady = () => {
+      domReady = true;
+    };
+    win.webContents.once("dom-ready", onDomReady);
+    const stallTimer = setTimeout(() => {
+      if (!settled && !domReady && rendererServerHits === hitsBefore && !win.isDestroyed()) {
+        bootLog(`loadURL attempt ${attempt} stalled 3500ms without server hit; aborting to retry`);
+        win.webContents.stop();
+      }
+    }, 3500);
+    try {
+      await win.loadURL(`${origin}/index.html`);
+      settled = true;
+      loadErr = null;
+      break;
+    } catch (err) {
+      settled = true;
+      loadErr = err;
+      bootLog(`loadURL attempt ${attempt} failed: ${err instanceof Error ? err.message : String(err)}`);
+      if (attempt < 5) {
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    } finally {
+      clearTimeout(stallTimer);
+      win.webContents.removeListener("dom-ready", onDomReady);
+    }
+  }
+  if (loadErr) {
+    bootLog(`falling back to loadFile after loadURL failure`);
+    await win.loadFile(path.join(__dirname, "index.html"));
+  }
+  bootLog(`loadURL resolved; waiting readyToShow=${isReadyToShow}`);
   if (!selftestOut) {
+    if (!isReadyToShow) {
+      await Promise.race([
+        readyToShowPromise,
+        new Promise<void>((r) => setTimeout(r, 1500)),
+      ]);
+    }
     win.center();
-    win.show();
-    win.focus();
+    bringToFront(win);
+    bootLog(`win.show() complete visible=${win.isVisible()} title="${win.getTitle()}"`);
   }
   return win;
 }
@@ -275,7 +402,8 @@ function createKvStore(filePath: string) {
 function registerIpc(
   lib: LocalLibraryService,
   kvFile: string,
-  selftestOut: string | null
+  selftestOut: string | null,
+  ensureLibraryReady: () => Promise<unknown> = () => Promise.resolve()
 ): void {
   const kv = createKvStore(kvFile);
   const customClipsDir = path.join(app.getPath("userData"), "custom-clips");
@@ -283,6 +411,21 @@ function registerIpc(
   const readCustomClips = () => {
     const items: Array<{ name: string; bytes: Uint8Array }> = [];
     const seen = new Set<string>();
+    if (__BUILD_FLAVOR__ === "personal") {
+      for (const stagedDir of [
+        path.join(__dirname, "../local-assets/clips"),
+        path.join(__dirname, "local-assets/clips"),
+      ]) {
+        if (!fs.existsSync(stagedDir)) continue;
+        try {
+          for (const f of fs.readdirSync(stagedDir)) {
+            if (/\.lkd$/i.test(f)) seen.add(f.toLowerCase());
+          }
+        } catch {
+          // ignore unreadable staged dir
+        }
+      }
+    }
     const dirs = [customClipsDir];
     const savedDirs = kv.get("ui:customClipDirs");
     if (Array.isArray(savedDirs)) {
@@ -293,8 +436,9 @@ function registerIpc(
     for (const dir of dirs) {
       if (!fs.existsSync(dir)) continue;
       for (const file of fs.readdirSync(dir)) {
-        if (!/\.lkd$/i.test(file) || seen.has(file)) continue;
-        seen.add(file);
+        const key = file.toLowerCase();
+        if (!/\.lkd$/i.test(file) || seen.has(key)) continue;
+        seen.add(key);
         try {
           items.push({
             name: file,
@@ -608,11 +752,15 @@ function registerIpc(
   );
 
   ipcMain.handle("local:list", async () => {
+    await ensureLibraryReady();
     await lib.startHttpServer();
     return lib.getSnapshot();
   });
 
-  ipcMain.handle("local:rescan", async () => lib.rescan());
+  ipcMain.handle("local:rescan", async () => {
+    await ensureLibraryReady();
+    return lib.rescan();
+  });
 
   ipcMain.handle("local:detect-itunes", async () => lib.detectAndImportItunes());
 
@@ -703,19 +851,35 @@ function registerIpc(
 
 const gotSingleLock = selftestArgEarly ? true : app.requestSingleInstanceLock();
 if (!gotSingleLock) {
+  bootLog("second-instance lock denied; quitting new process");
   app.quit();
 } else {
+  if (!selftestArgEarly) {
+    try {
+      fs.mkdirSync(DEDICATED_USER_DATA, { recursive: true });
+      fs.writeFileSync(
+        STARTUP_LOG_PATH,
+        `[${new Date().toISOString()}] pid=${process.pid} primary lock acquired cwd=${process.cwd()}\n`,
+        "utf8"
+      );
+    } catch {
+      // ignore
+    }
+  }
+  app.on("child-process-gone", (_ev, details) => {
+    bootLog(`child-process-gone type=${details.type} reason=${details.reason} exit=${details.exitCode} name=${details.name ?? ""}`);
+  });
   app.on("second-instance", () => {
+    bootLog(`second-instance received; mainWindow=${mainWindow ? (mainWindow.isDestroyed() ? "destroyed" : "alive") : "null"}`);
     if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
+      bringToFront(mainWindow);
     }
   });
 }
 
 app.whenReady().then(async () => {
   if (!gotSingleLock) return;
+  bootLog("app.whenReady entered");
   if (process.platform === "win32") {
     app.setAppUserModelId("io.github.carozerra.player");
   }
@@ -774,28 +938,57 @@ app.whenReady().then(async () => {
       callback({ responseHeaders: h });
     }
   );
+  const selftestOut = parseSelftestArg();
   const components = (
     electronMod as unknown as {
       components?: { whenReady?: () => Promise<void> };
     }
   ).components;
   if (components?.whenReady) {
-    try {
-      await Promise.race([
-        components.whenReady(),
-        new Promise<void>((r) => setTimeout(r, 10_000)),
-      ]);
-    } catch (err) {
-      console.warn("[desktop] Widevine component init warning:", err);
+    bootLog("components.whenReady starting");
+    const componentsReady = Promise.race([
+      components.whenReady(),
+      new Promise<void>((r) => setTimeout(r, 10_000)),
+    ])
+      .then(() => {
+        bootLog("components.whenReady settled");
+      })
+      .catch((err) => {
+        bootLog(`components.whenReady warning: ${String(err)}`);
+        console.warn("[desktop] Widevine component init warning:", err);
+      });
+    // Wait for Widevine only in headless --selftest where EME is probed immediately;
+    // normal launches initialize Widevine in parallel so the faceplate opens immediately.
+    if (selftestOut) {
+      await componentsReady;
     }
   }
   const storePath = path.join(app.getPath("userData"), "local-library.json");
   const kvPath = path.join(app.getPath("userData"), "kv-store.json");
   libraryService = new LocalLibraryService(storePath);
-  await libraryService.rescan();
-  const selftestOut = parseSelftestArg();
-  if (selftestOut) console.log("[selftest] app ready, initializing...");
-  registerIpc(libraryService, kvPath, selftestOut);
+  let initialRescanPromise: Promise<unknown> | null = null;
+  const ensureInitialRescan = () => {
+    if (!initialRescanPromise) {
+      bootLog("initial library rescan starting");
+      initialRescanPromise = libraryService!.rescan().then(
+        (snap) => {
+          bootLog(`initial library rescan done tracks=${snap.tracks.length}`);
+          return snap;
+        },
+        (err) => {
+          bootLog(`initial library rescan warning: ${String(err)}`);
+          console.warn("[desktop] initial library rescan warning:", err);
+          return libraryService!.getSnapshot();
+        }
+      );
+    }
+    return initialRescanPromise;
+  };
+  if (selftestOut) {
+    await ensureInitialRescan();
+    console.log("[selftest] app ready, initializing...");
+  }
+  registerIpc(libraryService, kvPath, selftestOut, ensureInitialRescan);
   if (selftestOut) {
     let code = 1;
     try {
@@ -818,7 +1011,14 @@ app.whenReady().then(async () => {
     }
     return;
   }
-  mainWindow = await createWindow(selftestOut);
+  try {
+    mainWindow = await createWindow(selftestOut);
+  } catch (err) {
+    bootLog(`createWindow fatal error: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
+    console.error("[desktop] createWindow error:", err);
+    app.quit();
+    return;
+  }
 });
 
 app.on("window-all-closed", () => {

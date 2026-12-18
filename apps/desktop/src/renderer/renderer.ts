@@ -445,6 +445,11 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  const userSkin = kvStore.get<string>("ui:customSkin");
+  if (userSkin) {
+    widget.setSkinImage(userSkin);
+  }
+
   gallery = new ClipGalleryController(widget, kvStore, {
     categoriesEl: document.getElementById("gallery-categories")!,
     presetsEl: document.getElementById("gallery-presets")!,
@@ -574,11 +579,18 @@ async function bootstrap(): Promise<void> {
     }
   }
 
-  // Load persisted custom user .lkd clips
+  // Load persisted custom user .lkd clips (deduplicating against already-loaded personal clips)
+  const normClipKey = (s: string) => s.toLowerCase().replace(/\.lkd$/i, "");
+  const existingClipKeys = new Set(clipSlots.map((s) => normClipKey(s.name)));
   const savedCustom = await bridge.clipsListCustom().catch(() => []);
   for (const item of savedCustom) {
+    const itemKey = normClipKey(item.name);
+    if (existingClipKeys.has(itemKey)) continue;
     try {
       const c = decodeLkd(item.bytes, item.name);
+      const decodedKey = normClipKey(c.name);
+      if (existingClipKeys.has(decodedKey)) continue;
+      existingClipKeys.add(decodedKey);
       clipSlots.push({
         name: c.name,
         title: prettyClipName(c.name),
@@ -590,8 +602,9 @@ async function bootstrap(): Promise<void> {
     }
   }
 
-  const userSkin = kvStore.get<string>("ui:customSkin");
-  widget.setSkinImage(userSkin || defaultPersonalSkinUrl);
+  if (!userSkin && defaultPersonalSkinUrl) {
+    widget.setSkinImage(defaultPersonalSkinUrl);
+  }
 
   gallery.initSlots(clipSlots);
   widget.start();
