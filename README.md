@@ -4,7 +4,24 @@
 
 ![Carozerra Player Desktop Preview](./docs/images/carozerra-desktop-preview.png)
 
-> **Build Flavors & Assets:** To stay 100% MIT-clean, this repository and its public `.exe` releases (`BUILD_FLAVOR=store`) ship our original MIT-licensed vector SVG faceplate and 6 procedural 60-frame `.lkd` clips—**not** Pioneer's proprietary product images (`pioneer.webp` / `pioneer.png`) or third-party `.lkd` binaries. Right after you install and launch the player, the **First-Run Setup Wizard** pops up and asks if you want to download and apply the photorealistic Pioneer faceplate + 83 `.lkd` animations in 1 click (or import your own PNG/WebP skin & `.lkd` folder anytime). Local `BUILD_FLAVOR=personal` source builds can also stage upstream assets into gitignored folders.
+> **Build Flavors & Assets:** To stay 100% MIT-clean, this repository and its public releases (`BUILD_FLAVOR=store`) ship **two original photorealistic built-in Carozerra faceplates** (**2000s Silver Chrome** as default and **Stealth Gunmetal** for dark dashes, plus the lightweight **Minimal Vector (SVG)** fallback) and 6 procedural 60-frame `.lkd` clips—**not** Pioneer's proprietary product images (`pioneer.webp` / `pioneer.png`) or third-party `.lkd` binaries. All third-party/Pioneer packs remain strictly user-imported at runtime: on Desktop, the **First-Run Setup Wizard** lets you download and apply an optional pack in 1 click (or drag-and-drop custom PNG/JPEG/WebP skins & `.lkd` folders anytime); on Mobile, Settings offers 1-tap **Import Skin Pack (`.zip` or HTTPS URL)**. Local `BUILD_FLAVOR=personal` source builds can also stage upstream assets into gitignored folders.
+
+---
+
+## Built-In Faceplate Skins (Desktop & Mobile)
+
+### 2000s Silver Chrome (Default)
+
+![Carozerra 2000s Silver Chrome Faceplate](./packages/faceplate/assets/skins/carozerra-silver.webp)
+
+### Stealth Gunmetal (Dark Dash)
+
+![Carozerra Stealth Gunmetal Faceplate](./packages/faceplate/assets/skins/carozerra-gunmetal.webp)
+
+### Using & Making Custom Faceplates
+- **Built-in out of the box:** Both photorealistic `1559×503` WebP skins (plus the lightweight **Minimal Vector (SVG)** fallback) are bundled directly into Desktop and Mobile and can be switched anytime from **Settings** (Mobile) or the **Right-Click Context Menu / Setup Wizard** (Desktop).
+- **1-Tap Skin Pack Importing:** Import full custom faceplates + `.lkd` animation clip sets in one step via **Import Skin Pack (`.zip`)** or **Import Skin Pack from URL** (HTTPS-only) in Mobile Settings, or drag-and-drop / Setup Wizard on Desktop.
+- **Create your own pixel-aligned skin:** Download the blank `1559×503` blueprint stencil — [carozerra-bezel-stencil.png](./docs/images/faceplate/stencils/carozerra-bezel-stencil.png) or [carozerra-bezel-stencil.svg](./docs/images/faceplate/stencils/carozerra-bezel-stencil.svg) — to keep every button, rotary ring, and the `256×64` OEL cutout aligned to the exact interactive geometry.
 
 ---
 
@@ -12,7 +29,7 @@
 
 | Feature / Source | Implementation Status | Verification Notes |
 | :--- | :--- | :--- |
-| **1-Click Windows `.exe` & Wizard** | **Implemented (Windows)** | **Tested on Windows.** `electron-builder` NSIS installer (`Carozerra-Setup-<version>-x64.exe`, ~108 MB, `SHA256SUMS.txt`), `BUILD_FLAVOR=store` isolation, First-Run Setup Wizard, and 1-click Pioneer skin/clip pack importer. |
+| **1-Click Windows `.exe` & Wizard** | **Implemented (Windows)** | **Tested on Windows.** `electron-builder` NSIS installer (`Carozerra-Setup-<version>-x64.exe`, ~108 MB, `SHA256SUMS.txt`), `BUILD_FLAVOR=store` isolation, built-in Carozerra stock skins (Silver Chrome / Stealth Gunmetal / Minimal SVG), First-Run Setup Wizard, and 1-click user skin/clip pack importer. |
 | **Local / iTunes Media** | **Implemented (Desktop)** | **Tested on Windows.** Auto-detects iTunes/Apple Music folders & `Library.xml`, parses `.m4a`/`.mp3`/`.flac`/`.wav`/`.aiff`, skips FairPlay `.m4p` DRM, and serves HTTP byte-range streams. |
 | **Spotify (Premium PKCE)** | **Implemented (Desktop)** | **Tested on Windows.** Official OAuth PKCE (`127.0.0.1:43821/callback`), rate-limited/cached client, automatic Spotify Connect fallback (works immediately on the `.exe` installer), optional Castlabs Widevine in-app playback (Step 5), and Aurral-style `Import to Local`. |
 | **OEL Faceplate, Gallery & `RDM`** | **Implemented (Desktop)** | **Tested on Windows.** `.lkd` decoder (all 83 community/Pioneer clip sizes), glow & scanlines, Clip Gallery (`G` / `OPEN`), Preset 1–6 pinning, and Fisher-Yates `RDM` shuffle (`S`). |
@@ -20,7 +37,7 @@
 | **YouTube Music** | **Implemented (`personal`)** | **Untested live** (author does not use YouTube Music). Gated to `BUILD_FLAVOR=personal` via hidden Electron window (`ytm-bridge.ts`). |
 | **Spotify (Free) Scraper** | **Implemented (`personal`)** | **Untested live / Experimental.** Locked behind an explicit opt-in toggle (*"Experimental Bridge — Throwaway Free Account Only"*) so you never sign a paid Premium account into it by mistake. |
 | **Subsonic / Aurral / Companion Server** | **Implemented (Desktop + Companion)** | **Tested against Navidrome + local companion integration tests.** Desktop `SubsonicProvider` supports `u`/`t`/`s`, `p=enc:`, `apiKey`, LAN failover, playlists/albums/search/lyrics/streams, and scrobbles. The optional self-hosted Hono + SQLite OpenSubsonic `1.16.1` server in `apps/companion` mirrors local/iTunes libraries for Desktop, Aura/CarPlay, and aurral-pocket. |
-| **iOS & Android Mobile (`apps/mobile`, Phase 3B)** | **Implemented (Expo SDK 55)** | Portrait tabs (Connection/Playlists/Albums/Search/Local/Downloads), landscape `1559×503` dashboard with `256×64` OEL renderer and all 18 controls, `expo-audio` playback/lock-screen controls, resumable offline queue with iOS backup exclusion, and runtime PNG/JPEG/WebP/`.lkd` skin import. Verified with Node tests + Android Expo export/prebuild and store-bundle scanner; CarPlay/Android Auto remain Phase 4. See [apps/mobile/README.md](./apps/mobile/README.md). |
+| **iOS & Android Mobile (`apps/mobile`, Phase 3B)** | **Implemented (Expo SDK 55)** | Portrait tabs (Settings/Playlists/Albums/Search/Local/Downloads), landscape `1559×503` dashboard with built-in **2000s Silver Chrome** / **Stealth Gunmetal** / **Minimal SVG** skins, `256×64` OEL renderer and all 18 controls, `expo-audio` playback/lock-screen controls, resumable offline queue with iOS backup exclusion, and 1-tap `.zip`/HTTPS URL skin-pack + PNG/JPEG/WebP/`.lkd` import. Verified with Node tests + Android/iOS Expo export and store-bundle scanner; CarPlay/Android Auto remain Phase 4. See [apps/mobile/README.md](./apps/mobile/README.md). |
 
 ---
 
@@ -38,7 +55,7 @@
 3. **Complete the First-Run Setup Wizard (pops up automatically on launch):**
    - **Step 1 — Local / iTunes Music:** Click **Auto-Detect iTunes** (or pick a music folder / `Library.xml`).
    - **Step 2 — Spotify Premium (PKCE):** Click **Spotify Developer Dashboard**, copy `http://127.0.0.1:43821/callback` in 1 click, paste your **Client ID** (leave Client Secret blank), click **Save ID**, and click **Sign In** *(plays immediately via Spotify Connect when the Spotify app is open on your PC or phone)*.
-   - **Step 3 — Photorealistic Pioneer Faceplate & Animations (Optional):** For licensing/trademark compliance, Pioneer's product image (`pioneer.webp` / `pioneer.png`) and upstream `.lkd` clips are **not** bundled inside the `.exe` package. When installed, Carozerra asks if you'd like to switch from the default MIT vector faceplate—click **Download & Apply Pioneer Pack (1-Click)** (or drop/select your own custom PNG/WebP skin & `.lkd` folder anytime).
+   - **Step 3 — Built-In Skins & Custom Faceplate Packs (Optional):** Carozerra ships with **2000s Silver Chrome** (default), **Stealth Gunmetal**, and **Minimal Vector (SVG)** built in. For licensing/trademark compliance, Pioneer's product image (`pioneer.webp` / `pioneer.png`) and upstream `.lkd` clips are **not** bundled inside the `.exe` package—in Step 3, you can keep a built-in Carozerra skin, click **Download & Apply Pioneer Pack (1-Click)**, or drop/select your own custom PNG/WebP skin & `.lkd` folder anytime.
 
 *(Developer tip: Want to customize or build from source? Open this folder in [**Antigravity**](https://antigravity.google/)—it reads [AGENTS.md](./AGENTS.md) and [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) automatically.)*
 
@@ -169,7 +186,7 @@ See [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) for the full techni
 - **v0.2.0 Release — OpenSubsonic `1.16.1` Support:** Adds the OpenSubsonic `1.16.1` client (`SubsonicProvider`) to Carozerra Desktop and the optional self-hosted OpenSubsonic `1.16.1` companion server (`apps/companion`) for serving your local/iTunes library to Desktop, Aura/CarPlay, and aurral-pocket.
 - **Phase 3A.1 — OpenSubsonic `1.16.1` Client (`SubsonicProvider`):** Bring-your-own Navidrome / Aurral / any OpenSubsonic server in the Library drawer, with salted token + `p=enc:` + `apiKey` auth, optional LAN-URL failover, `search3`, albums/playlists, lossless or bitrate-capped streams, synced lyrics, and non-fatal scrobbles. Verified against `demo.navidrome.org`.
 - **Phase 3A.2 — Companion OpenSubsonic `1.16.1` Server (`apps/companion`):** Optional self-hosted Hono + SQLite server scanning local/iTunes libraries, importing `Library.xml` playlists, serving HTTP `206` Range streams with optional ffmpeg MP3/AAC transcoding, and interoperating with Carozerra Desktop, Aura/CarPlay, and aurral-pocket via `u/t/s`, `p=enc:`, and `apiKey` auth.
-- **Phase 3B — Mobile App (`apps/mobile`):** Expo SDK 55 portrait library tabs + landscape dashboard OEL faceplate (`256×64` SVG integer cells, bounded frame cache, 15 fps elapsed-time scheduler), single `expo-audio` playback owner with lock-screen metadata/preload/lookahead, OpenSubsonic BYOS auth/secure persistence/LAN failover, resumable offline downloads (Apple-only backup-exclusion local Expo module; Android foreground service), validated runtime skin/`.lkd` import, conditional layout with safe-area/rotation cleanup, and `scripts/check-store.cjs` store-bundle/native scanner. CarPlay/Android Auto remain Phase 4.
+- **Phase 3B — Mobile App (`apps/mobile`):** Expo SDK 55 portrait library tabs + landscape dashboard OEL faceplate (`256×64` SVG integer cells, bounded frame cache, 15 fps elapsed-time scheduler), built-in **2000s Silver Chrome** / **Stealth Gunmetal** / **Minimal SVG** skins, single `expo-audio` playback owner with lock-screen metadata/preload/lookahead, OpenSubsonic BYOS auth/secure persistence/LAN failover, resumable offline downloads (Apple-only backup-exclusion local Expo module; Android foreground service), 1-tap `.zip`/HTTPS URL skin-pack and runtime image/`.lkd` import, conditional layout with safe-area/rotation cleanup, and `scripts/check-store.cjs` store-bundle/native scanner. CarPlay/Android Auto remain Phase 4.
 
 ### Up Next
 - **Phase 4 — Apple CarPlay & Android Auto:** CarPlay `CPTabBarTemplate` / `CPListTemplate` / `CPNowPlayingTemplate` integration, Android Auto `MediaBrowserService`, and App Store / Play Store `BUILD_FLAVOR=store` builds.
