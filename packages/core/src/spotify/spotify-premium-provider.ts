@@ -69,6 +69,25 @@ interface SpPlaylist {
 const DAY_MS = 86_400_000;
 const BASE64URL =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const FOREIGN_PLAYLIST_ID_PATTERN = /^(local|folder|itunes|m3u)(?:[:/_-]|$)/i;
+
+/**
+ * Reject local/foreign playlist IDs (e.g. `local:all`, `folder:*`, `itunes:*`,
+ * `m3u:*`, or anything containing `:`) before building a Spotify Web API URL.
+ */
+export function assertSpotifyPlaylistId(playlistId: string): string {
+  const id = String(playlistId ?? "").trim();
+  if (
+    !id ||
+    /[\s:/?#\\]/.test(id) ||
+    FOREIGN_PLAYLIST_ID_PATTERN.test(id)
+  ) {
+    throw new Error(
+      `Invalid Spotify playlist ID "${playlistId}" — refusing to query api.spotify.com with a non-Spotify playlist ID.`
+    );
+  }
+  return id;
+}
 
 export async function createSpotifyPkcePair(
   crypto: PkceCryptoAdapter
@@ -302,11 +321,12 @@ export class SpotifyPremiumProvider implements MusicSourceProvider {
     playlistId: string,
     cursor?: string
   ): Promise<PagedResult<UnifiedTrack>> {
+    const spotifyPlaylistId = assertSpotifyPlaylistId(playlistId);
     const primaryPath =
       cursor ||
-      (playlistId === "liked"
+      (spotifyPlaylistId === "liked"
         ? "/me/tracks?limit=50"
-        : `/playlists/${encodeURIComponent(playlistId)}/items?limit=50`);
+        : `/playlists/${encodeURIComponent(spotifyPlaylistId)}/items?limit=50`);
 
     let page: {
       items?: Array<{ track?: SpTrack; item?: SpTrack }>;
@@ -320,9 +340,9 @@ export class SpotifyPremiumProvider implements MusicSourceProvider {
       });
     } catch (err) {
       // Fallback to legacy /tracks endpoint if /items is unsupported
-      if (!cursor && playlistId !== "liked" && primaryPath.includes("/items")) {
+      if (!cursor && spotifyPlaylistId !== "liked" && primaryPath.includes("/items")) {
         page = await this.client.request(
-          `/playlists/${encodeURIComponent(playlistId)}/tracks?limit=50`,
+          `/playlists/${encodeURIComponent(spotifyPlaylistId)}/tracks?limit=50`,
           { bulk: false, cacheTtlMs: 2 * 60_000 }
         );
       } else {
@@ -342,14 +362,15 @@ export class SpotifyPremiumProvider implements MusicSourceProvider {
   }
 
   async getPlaylistMeta(playlistId: string): Promise<{ id: string; name: string }> {
-    if (playlistId === "liked") {
+    const spotifyPlaylistId = assertSpotifyPlaylistId(playlistId);
+    if (spotifyPlaylistId === "liked") {
       return { id: "liked", name: "Liked Songs" };
     }
     const pl = await this.client.request<SpPlaylist>(
-      `/playlists/${encodeURIComponent(playlistId)}?fields=id,name`,
+      `/playlists/${encodeURIComponent(spotifyPlaylistId)}?fields=id,name`,
       { cacheTtlMs: 5 * 60_000 }
     );
-    return { id: pl.id || playlistId, name: pl.name || "Imported Spotify Playlist" };
+    return { id: pl.id || spotifyPlaylistId, name: pl.name || "Imported Spotify Playlist" };
   }
 
   async getAllPlaylistTracks(

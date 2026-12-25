@@ -470,4 +470,59 @@ describe("SpotifyRateLimitedClient & TrackMatcher", () => {
     expect(capturedTokenBody).not.toContain("client_secret");
     expect(capturedTokenBody).toContain("http%3A%2F%2F127.0.0.1%3A43821%2Fcallback");
   });
+
+  it("rejects foreign/local playlist IDs before issuing any Spotify HTTP request", async () => {
+    const store = memoryStore();
+    store.set("sp:token", {
+      access: "mock-access",
+      refresh: "mock-refresh",
+      exp: Date.now() + 3600_000,
+      clientId: "byocid-test",
+    });
+    const requestedUrls: string[] = [];
+    const provider = new SpotifyPremiumProvider(
+      store,
+      async (url) => {
+        requestedUrls.push(url);
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          text: async () => JSON.stringify({ items: [], total: 0 }),
+        };
+      },
+      {
+        randomBytes: (n) => new Uint8Array(n).fill(1),
+        sha256Base64Url: async () => "challenge",
+      },
+      {
+        authorizeWithPkce: async () => ({
+          code: "c",
+          redirectUri: "http://127.0.0.1:8888/callback",
+        }),
+      }
+    );
+
+    for (const foreignId of [
+      "local:all",
+      "folder:rock",
+      "itunes:library",
+      "m3u:roadtrip",
+      "other:playlist",
+    ]) {
+      await expect(provider.getPlaylistTracks(foreignId)).rejects.toThrow(
+        /Invalid Spotify playlist ID/i
+      );
+    }
+    await expect(provider.getPlaylistMeta("local:all")).rejects.toThrow(
+      /Invalid Spotify playlist ID/i
+    );
+    expect(requestedUrls).toEqual([]);
+
+    const page = await provider.getPlaylistTracks("37i9dQZF1DXcBWIGoYBM5M");
+    expect(page.items).toEqual([]);
+    expect(requestedUrls).toEqual([
+      "https://api.spotify.com/v1/playlists/37i9dQZF1DXcBWIGoYBM5M/items?limit=50",
+    ]);
+  });
 });

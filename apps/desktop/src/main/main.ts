@@ -9,6 +9,10 @@ import { loadLocalDotEnv } from "./env.js";
 import { LocalLibraryService } from "./local-library.js";
 import { getSpotifyRedirectUri, runOAuthLoopback } from "./oauth-loopback.js";
 import { extractZipEntries } from "./zip-extract.js";
+import {
+  buildHttpDiagnosticLine,
+  buildNetworkDiagnosticLine,
+} from "../shared/sdk-diagnostics.js";
 
 // Attach before any other bootstrap work: a packaged Windows build has no
 // attached console, so if a parent pipe (terminal, CI log capture, launcher)
@@ -913,14 +917,20 @@ app.whenReady().then(async () => {
     { urls: ["https://*.spotify.com/*", "https://*.scdn.co/*"] },
     (details) => {
       if (details.statusCode >= 400) {
-        appendSdkLog(`HTTP ${details.statusCode} ${details.method} ${details.url}`);
+        // Keep the raw URL in the log/diagnostic line; the renderer classifies
+        // Widevine/DRM endpoint 403s separately from ordinary Web API 401/403s.
+        appendSdkLog(
+          buildHttpDiagnosticLine(details.statusCode, details.method, details.url)
+        );
       }
     }
   );
   session.defaultSession.webRequest.onErrorOccurred(
     { urls: ["https://*.spotify.com/*", "https://*.scdn.co/*"] },
     (details) => {
-      appendSdkLog(`NET_ERR ${details.error} ${details.method} ${details.url}`);
+      appendSdkLog(
+        buildNetworkDiagnosticLine(details.error, details.method, details.url)
+      );
     }
   );
   session.defaultSession.webRequest.onHeadersReceived(

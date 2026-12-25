@@ -39,6 +39,11 @@ import {
   type SubsonicFormAuthMode,
   type SubsonicFormValues,
 } from "./subsonic-panel.js";
+import {
+  SourceRefreshController,
+  type SourceRefreshState,
+} from "./source-refresh.js";
+import { classifySdkDiagnostic } from "../shared/sdk-diagnostics.js";
 
 declare const __BUILD_FLAVOR__: "store" | "personal" | undefined;
 declare global {
@@ -428,7 +433,7 @@ async function bootstrap(): Promise<void> {
           const ids = availableProviders.map((p) => p.id);
           const curIdx = ids.indexOf(activeSource as SourceId);
           const nextProv = availableProviders[(curIdx + 1) % availableProviders.length]!;
-          activeSource = nextProv.id;
+          switchActiveSource(nextProv.id);
           widget.flash(nextProv.displayName);
           void refreshActiveSource(false);
           break;
@@ -610,11 +615,8 @@ async function bootstrap(): Promise<void> {
   widget.start();
 
   bridge.onSdkDiagnostic((line) => {
-    if (/widevine|license|token|403|401|playback/i.test(line)) {
-      setBannerNotice(
-        `Spotify SDK error (${line}). If Widevine license returned 403, Castlabs EVS VMP signing is required by Spotify DRM.`
-      );
-    }
+    const diagnostic = classifySdkDiagnostic(line);
+    if (diagnostic) setBannerNotice(diagnostic.message);
   });
 
   bridge.onMenuAction((action) => {
@@ -638,6 +640,7 @@ async function bootstrap(): Promise<void> {
     const visibleProvs = availableProviders.filter((p) => isProviderTabVisible(p.id));
     if (activeSource !== "queue" && !isProviderTabVisible(activeSource)) {
       activeSource = "local";
+      sourceRefresh.resetForSourceSwitch();
     }
     const tabs: Array<{ id: SourceId | "queue"; label: string }> = [
       ...visibleProvs.map((p) => ({ id: p.id, label: p.displayName })),
@@ -651,7 +654,7 @@ async function bootstrap(): Promise<void> {
       .join("");
     sourceTabsEl.querySelectorAll<HTMLElement>("[data-src]").forEach((btn) => {
       btn.onclick = () => {
-        activeSource = btn.dataset.src as SourceId | "queue";
+        switchActiveSource(btn.dataset.src as SourceId | "queue");
         setBannerNotice(null);
         void refreshActiveSource(false);
       };
@@ -689,7 +692,7 @@ async function bootstrap(): Promise<void> {
       const idSet = new Set(report.matched.map((m) => m.local.id));
       const matchedRecs = snap.tracks.filter((tr) => idSet.has(tr.id));
       if (!matchedRecs.length) return;
-      activeSource = "local";
+      switchActiveSource("local");
       await refreshActiveSource(false);
       const tracks = matchedRecs.map((tr) => ({
         id: `file:${tr.id}`,
@@ -803,9 +806,10 @@ async function bootstrap(): Promise<void> {
     };
   };
 
-  const renderSubsonicPanel = async () => {
+  const renderSubsonicPanel = async (isCancelled: () => boolean = () => false) => {
     const config = subsonic.getServerConfig();
     const auth = await subsonic.getAuthState();
+    if (isCancelled()) return;
     const mode: SubsonicFormAuthMode =
       config?.authMode === "apiKey" ? "apiKey" : "password";
     const bitrate = config?.bitrateKbps ? String(config.bitrateKbps) : "";
@@ -889,20 +893,25 @@ async function bootstrap(): Promise<void> {
     };
   };
 
-  const renderSourceActions = async (prov: MusicSourceProvider | undefined) => {
-    if (activeSource === "queue") {
+  const renderSourceActions = async (
+    prov: MusicSourceProvider | undefined,
+    targetSource: SourceId | "queue" = activeSource,
+    isCancelled: () => boolean = () => false
+  ) => {
+    if (isCancelled()) return;
+    if (targetSource === "queue") {
       sourceActionsEl.innerHTML = `<button class="btn" id="act-rdm-jump">Jump Random (RDM)</button><button class="btn" id="act-clear-q">Clear Queue</button>`;
       document.getElementById("act-rdm-jump")!.onclick = () => void triggerRdmAction(false);
       document.getElementById("act-clear-q")!.onclick = () => void queue.setQueue([], 0);
       return;
     }
 
-    if (activeSource === "subsonic") {
-      await renderSubsonicPanel();
+    if (targetSource === "subsonic") {
+      await renderSubsonicPanel(isCancelled);
       return;
     }
 
-    if (activeSource === "local") {
+    if (targetSource === "local") {
       sourceActionsEl.innerHTML = `
         <button class="btn" id="btn-folder">+ Add Folder</button>
         <button class="btn" id="btn-files">+ Open Files</button>
@@ -946,10 +955,12 @@ async function bootstrap(): Promise<void> {
     }
 
     const auth = await prov.getAuthState();
+    if (isCancelled()) return;
     const statusLabel = auth.connected
       ? `Connected: ${auth.accountName ?? prov.displayName}`
       : auth.note ?? "Not connected";
     const widevineOk = prov.id === "spotify-premium" ? await spotifyAdapter.hasWidevineSupport() : true;
+    if (isCancelled()) return;
 
     sourceActionsEl.innerHTML = `
       <span class="badge ${auth.connected ? "on" : ""}">${statusLabel}</span>
@@ -1129,7 +1140,7 @@ async function bootstrap(): Promise<void> {
     playlistListEl.querySelectorAll<HTMLElement>("[data-pl]").forEach((el) => {
       el.onclick = () => {
         activePlaylistId = el.dataset.pl!;
-        void loadActivePlaylistTracks();
+        void loadActivePlaylistTracks(activeSource, activePlaylistId);
       };
     });
 
@@ -1156,64 +1167,55 @@ async function bootstrap(): Promise<void> {
     });
   };
 
-  const loadActivePlaylistTracks = async () => {
-    if (activeSource === "queue") {
-      visibleTracks = queue.getState().queue;
-      renderDrawerLists();
-      return;
-    }
-    const prov = registry.get(activeSource);
-    if (!prov) return;
-
-    const q = searchInput.value.trim();
-    try {
-      if (q) {
-        const res = await prov.search(q);
-        visibleTracks = res.tracks.items;
-      } else if (activePlaylistId) {
-        visibleTracks = (await prov.getPlaylistTracks(activePlaylistId)).items;
-      } else {
-        visibleTracks = [];
+  const sourceRefresh = new SourceRefreshController<SourceId | "queue">({
+    getActiveSource: () => activeSource,
+    getProvider: (source) =>
+      source === "queue" ? undefined : registry.get(source),
+    getSearchQuery: () => searchInput.value.trim(),
+    getQueueTracks: () => queue.getState().queue,
+    getState: (): SourceRefreshState => ({
+      playlists,
+      activePlaylistId,
+      visibleTracks,
+    }),
+    applyState: (patch) => {
+      if (patch.playlists !== undefined) playlists = patch.playlists;
+      if (patch.activePlaylistId !== undefined) activePlaylistId = patch.activePlaylistId;
+      if (patch.visibleTracks !== undefined) visibleTracks = patch.visibleTracks;
+    },
+    setBannerNotice: (msg) => setBannerNotice(msg),
+    renderSourceTabs: () => renderSourceTabs(),
+    renderSourceActions: (prov, targetSource, isCancelled) =>
+      renderSourceActions(prov, targetSource, isCancelled),
+    renderDrawerLists: () => renderDrawerLists(),
+    updateDrawerHeight: (source) => {
+      if (drawerOpen && drawerTab === "library") {
+        void bridge.setDrawerHeight(source === "subsonic" ? 400 : 320);
       }
-    } catch {
-      visibleTracks = [];
-    }
-    renderDrawerLists();
+    },
+    rescanLocal: async () => {
+      await localProvider.refresh(true);
+    },
+  });
+
+  const switchActiveSource = (nextSource: SourceId | "queue") => {
+    activeSource = nextSource;
+    sourceRefresh.resetForSourceSwitch();
+    renderSourceTabs();
   };
 
+  const loadActivePlaylistTracks = (
+    targetSource: SourceId | "queue" = activeSource,
+    targetPlaylistId: string = activePlaylistId,
+    seq?: number
+  ) => sourceRefresh.loadActivePlaylistTracks(targetSource, targetPlaylistId, seq);
+
   const refreshActiveSource = async (rescanLocal = false) => {
-    renderSourceTabs();
-    if (drawerOpen && drawerTab === "library") {
-      void bridge.setDrawerHeight(activeSource === "subsonic" ? 400 : 320);
+    if (activeSource !== "queue" && !isProviderTabVisible(activeSource)) {
+      activeSource = "local";
+      sourceRefresh.resetForSourceSwitch();
     }
-    const prov = activeSource === "queue" ? undefined : registry.get(activeSource);
-    await renderSourceActions(prov);
-
-    if (activeSource === "queue") {
-      await loadActivePlaylistTracks();
-      return;
-    }
-    if (activeSource === "local" && rescanLocal) {
-      await localProvider.refresh(true);
-    }
-    if (!prov) return;
-
-    try {
-      const auth = await prov.getAuthState();
-      if (auth.connected) {
-        playlists = (await prov.listPlaylists()).items;
-        if (!playlists.some((p) => p.id === activePlaylistId)) {
-          activePlaylistId = playlists[0]?.id ?? "";
-        }
-      } else {
-        playlists = [];
-        activePlaylistId = "";
-      }
-    } catch {
-      playlists = [];
-      activePlaylistId = "";
-    }
-    await loadActivePlaylistTracks();
+    await sourceRefresh.refreshActiveSource(rescanLocal);
   };
 
   rdmBadge.onclick = () => {
@@ -1390,8 +1392,8 @@ async function bootstrap(): Promise<void> {
         : { configured: false };
     },
     openServerPanel: async () => {
+      switchActiveSource("subsonic");
       await setupWizard?.close();
-      activeSource = "subsonic";
       await applyDrawerLayout(true, "library");
       await refreshActiveSource(false);
     },
