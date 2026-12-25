@@ -19,7 +19,7 @@
 ![Carozerra Stealth Gunmetal Faceplate](./packages/faceplate/assets/skins/carozerra-gunmetal.webp)
 
 ### Using & Making Custom Faceplates
-- **Built-in out of the box:** Both photorealistic `1559×503` WebP skins (plus the lightweight **Minimal Vector (SVG)** fallback) are bundled directly into Desktop and Mobile and can be switched anytime from **Settings** (Mobile) or the **Right-Click Context Menu / Setup Wizard** (Desktop).
+- **Built-in out of the box:** Both photorealistic `1559×503` WebP skins (plus the lightweight **Minimal Vector (SVG)** fallback) are bundled directly into Desktop and Mobile and can be switched anytime from **Settings** (Mobile) or the **Skins** drawer tab / **Right-Click → Faceplate Skin** submenu (Desktop).
 - **1-Tap Skin Pack Importing:** Import full custom faceplates + `.lkd` animation clip sets in one step via **Import Skin Pack (`.zip`)** or **Import Skin Pack from URL** (HTTPS-only) in Mobile Settings, or drag-and-drop / Setup Wizard on Desktop.
 - **Create your own pixel-aligned skin:** Download the blank `1559×503` blueprint stencil — [carozerra-bezel-stencil.png](./docs/images/faceplate/stencils/carozerra-bezel-stencil.png) or [carozerra-bezel-stencil.svg](./docs/images/faceplate/stencils/carozerra-bezel-stencil.svg) — to keep every button, rotary ring, and the `256×64` OEL cutout aligned to the exact interactive geometry.
 
@@ -166,7 +166,8 @@ Scan the QR code in **Expo Go (SDK 55)** on the same Wi-Fi, open **Settings**, a
 | **`1`–`6`** | Switch pinned `.lkd` preset |
 | **`FUNC` (`F`) / `EQ` / `EQ-EX`** | Toggle Glow / Intensity / Scanlines |
 | **`DISP` / `TEXT` / `AUDIO`** | Toggle Clock HUD / Track Ticker / L-R Level Meters |
-| **Right-Click Context Menu** | Quick access to Gallery, Library, Imports, Skin Picker, Help (`F1`), and Quit (`Esc`) |
+| **`BAND` / `Esc`** | Close Help / Drawer, or Quit App |
+| **Right-Click Context Menu** | Quick access to Gallery, Library, **Faceplate Skin** submenu, Imports, Help (`F1`), and Quit (`Esc`) |
 
 ---
 

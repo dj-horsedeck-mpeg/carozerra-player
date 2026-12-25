@@ -30,6 +30,14 @@ function getStagedClipList(): string[] {
   return [...ordered, ...rest];
 }
 
+export function hasPersonalStagedSkin(): boolean {
+  const assetsDir = resolveLocalAssetsDir();
+  return (
+    fs.existsSync(path.join(assetsDir, "pioneer.webp")) ||
+    fs.existsSync(path.join(assetsDir, "pioneer.png"))
+  );
+}
+
 export function registerPersonalIpc(): void {
   ipcMain.handle("personal:spw", (_ev, fn: string, args: unknown[]) =>
     handleSpwCall(fn, args)

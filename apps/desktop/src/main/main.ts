@@ -4,11 +4,25 @@ import os from "node:os";
 import path from "node:path";
 import * as electronMod from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell } from "electron";
-import { BASE_H, BASE_W, parseBuildFlavor, type BuildFlavor } from "@carozerra/core";
+import {
+  BASE_H,
+  BASE_W,
+  parseBuildFlavor,
+  type BuildFlavor,
+  type KeyValueStore,
+} from "@carozerra/core";
 import { loadLocalDotEnv } from "./env.js";
 import { LocalLibraryService } from "./local-library.js";
 import { getSpotifyRedirectUri, runOAuthLoopback } from "./oauth-loopback.js";
 import { extractZipEntries } from "./zip-extract.js";
+import {
+  DesktopSkinStore,
+  importDesktopSkinZipBytes,
+} from "./custom-skins.js";
+import {
+  DESKTOP_STOCK_SKINS,
+  resolveDesktopSkin,
+} from "../shared/stock-skins.js";
 import {
   buildHttpDiagnosticLine,
   buildNetworkDiagnosticLine,
@@ -247,7 +261,11 @@ function bringToFront(w: BrowserWindow): void {
   }, 500);
 }
 
-async function createWindow(selftestOut: string | null): Promise<BrowserWindow> {
+async function createWindow(
+  selftestOut: string | null,
+  kv: KvStore,
+  skinStore: DesktopSkinStore
+): Promise<BrowserWindow> {
   const iconPath =
     [
       path.join(__dirname, "assets/carozerra.ico"),
@@ -312,6 +330,60 @@ async function createWindow(selftestOut: string | null): Promise<BrowserWindow> 
     const send = (action: string) => {
       if (!win.isDestroyed()) win.webContents.send("app:menu-action", action);
     };
+    let hasPersonalSkin = false;
+    if (__BUILD_FLAVOR__ === "personal") {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { hasPersonalStagedSkin } = require("./personal/ipc.js") as typeof import("./personal/ipc.js");
+        hasPersonalSkin = hasPersonalStagedSkin();
+      } catch {
+        hasPersonalSkin = false;
+      }
+    }
+    const customMetas = skinStore.listMeta();
+    const activeSkin = resolveDesktopSkin(
+      kv,
+      BUILD_FLAVOR,
+      hasPersonalSkin ? "personal://default" : null,
+      customMetas.map((m) => ({
+        id: m.id,
+        label: m.label,
+        dataUrl: `saved://${m.id}`,
+      }))
+    );
+    const skinSubmenu: Electron.MenuItemConstructorOptions[] = [
+      ...DESKTOP_STOCK_SKINS.map((spec) => ({
+        label: spec.id === "silver" ? `${spec.label} (Default)` : spec.label,
+        type: "radio" as const,
+        checked: activeSkin.selection === spec.id,
+        click: () => send(`skin-${spec.id}`),
+      })),
+      ...(hasPersonalSkin
+        ? [
+            {
+              label: "Personal Staged Skin",
+              type: "radio" as const,
+              checked:
+                activeSkin.selection === "personal" ||
+                (activeSkin.selection === "custom" &&
+                  !activeSkin.customId &&
+                  activeSkin.url === "personal://default"),
+              click: () => send("skin-personal"),
+            },
+          ]
+        : []),
+      ...customMetas.map((meta) => ({
+        label: meta.label,
+        type: "radio" as const,
+        checked:
+          activeSkin.selection === "custom" && activeSkin.customId === meta.id,
+        click: () => send(`skin-custom:${meta.id}`),
+      })),
+      { type: "separator" },
+      { label: "Open Skins Tab", click: () => send("open-skins") },
+      { label: "Import Custom Skin...", click: () => send("import-skin") },
+    ];
+
     const menu = Menu.buildFromTemplate([
       { label: "Animation Picker (G)", click: () => send("open-gallery") },
       { label: "Library & Playlists (L)", click: () => send("open-library") },
@@ -320,13 +392,7 @@ async function createWindow(selftestOut: string | null): Promise<BrowserWindow> 
       { label: "Import Custom .lkd Clips...", click: () => send("import-clips") },
       {
         label: "Faceplate Skin",
-        submenu: [
-          { label: "2000s Silver Chrome (Default)", click: () => send("skin-silver") },
-          { label: "Stealth Gunmetal", click: () => send("skin-gunmetal") },
-          { label: "Minimal Vector (SVG)", click: () => send("skin-svg") },
-          { type: "separator" },
-          { label: "Custom Imported Skin...", click: () => send("pick-skin") },
-        ],
+        submenu: skinSubmenu,
       },
       { type: "separator" },
       { label: "Setup Wizard", click: () => send("open-setup-wizard") },
@@ -390,7 +456,7 @@ async function createWindow(selftestOut: string | null): Promise<BrowserWindow> 
   return win;
 }
 
-function createKvStore(filePath: string) {
+function createKvStore(filePath: string): KeyValueStore {
   let data: Record<string, unknown> = {};
   try {
     data = JSON.parse(fs.readFileSync(filePath, "utf8")) as Record<string, unknown>;
@@ -402,8 +468,8 @@ function createKvStore(filePath: string) {
     fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf8");
   };
   return {
-    get: (k: string) => (k in data ? data[k] : null),
-    set: (k: string, v: unknown) => {
+    get: <T>(k: string): T | null => (k in data ? (data[k] as T) : null),
+    set: <T>(k: string, v: T) => {
       data[k] = v;
       flush();
     },
@@ -414,13 +480,15 @@ function createKvStore(filePath: string) {
   };
 }
 
+type KvStore = ReturnType<typeof createKvStore>;
+
 function registerIpc(
   lib: LocalLibraryService,
-  kvFile: string,
+  kv: KvStore,
+  skinStore: DesktopSkinStore,
   selftestOut: string | null,
   ensureLibraryReady: () => Promise<unknown> = () => Promise.resolve()
 ): void {
-  const kv = createKvStore(kvFile);
   const customClipsDir = path.join(app.getPath("userData"), "custom-clips");
 
   const readCustomClips = () => {
@@ -565,6 +633,51 @@ function registerIpc(
     }
   );
 
+  ipcMain.handle("skins:list-custom", () => skinStore.list());
+
+  ipcMain.handle("skins:import", async () => {
+    const res = await dialog.showOpenDialog(mainWindow ?? undefined!, {
+      title: "Import Custom Faceplate Skin or Pack",
+      properties: ["openFile"],
+      filters: [
+        {
+          name: "Faceplate Images & Skin Packs",
+          extensions: ["png", "webp", "jpg", "jpeg", "zip", "carozerra-skin"],
+        },
+      ],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const p = res.filePaths[0];
+    const bytes = new Uint8Array(fs.readFileSync(p));
+    if (/\.(?:zip|carozerra-skin)$/i.test(p)) {
+      return importDesktopSkinZipBytes(bytes, skinStore, {
+        suggestedLabel: path.basename(p),
+        customClipsDir,
+      });
+    }
+    const skin = skinStore.saveBytes(bytes, path.basename(p), {
+      activate: true,
+    });
+    return { skin, clips: [] };
+  });
+
+  ipcMain.handle(
+    "skins:save-custom",
+    (
+      _ev,
+      payload: { dataUrl?: string; label?: string }
+    ) =>
+      skinStore.saveDataUrl(
+        String(payload?.dataUrl ?? ""),
+        String(payload?.label ?? "Custom Skin"),
+        { activate: true }
+      )
+  );
+
+  ipcMain.handle("skins:delete-custom", (_ev, id: string) =>
+    skinStore.delete(String(id ?? ""))
+  );
+
   ipcMain.handle("skin:pick-custom", async () => {
     const res = await dialog.showOpenDialog(mainWindow ?? undefined!, {
       title: "Select Custom Faceplate Image (PNG / WebP)",
@@ -573,14 +686,11 @@ function registerIpc(
     });
     if (res.canceled || !res.filePaths[0]) return null;
     const p = res.filePaths[0];
-    const ext = path.extname(p).toLowerCase().replace(".", "");
-    const mime =
-      ext === "webp"
-        ? "image/webp"
-        : ext === "png"
-          ? "image/png"
-          : "image/jpeg";
-    return `data:${mime};base64,${fs.readFileSync(p).toString("base64")}`;
+    const bytes = new Uint8Array(fs.readFileSync(p));
+    const saved = skinStore.saveBytes(bytes, path.basename(p), {
+      activate: true,
+    });
+    return saved.dataUrl;
   });
 
   ipcMain.handle("skin-and-clips:pick-folder", async () => {
@@ -654,14 +764,15 @@ function registerIpc(
 
     let skinDataUrl: string | null = null;
     if (skinFile) {
-      const ext = path.extname(skinFile).toLowerCase().replace(".", "");
-      const mime =
-        ext === "webp"
-          ? "image/webp"
-          : ext === "png"
-            ? "image/png"
-            : "image/jpeg";
-      skinDataUrl = `data:${mime};base64,${fs.readFileSync(skinFile).toString("base64")}`;
+      const bytes = new Uint8Array(fs.readFileSync(skinFile));
+      try {
+        const saved = skinStore.saveBytes(bytes, path.basename(skinFile), {
+          activate: true,
+        });
+        skinDataUrl = saved.dataUrl;
+      } catch {
+        skinDataUrl = null;
+      }
     }
 
     return { folderPath: rootFolder, skinDataUrl, clips };
@@ -706,14 +817,14 @@ function registerIpc(
 
     let skinDataUrl: string | null = null;
     if (bestSkin) {
-      const ext = path.extname(bestSkin.name).toLowerCase().replace(".", "");
-      const mime =
-        ext === "webp"
-          ? "image/webp"
-          : ext === "png"
-            ? "image/png"
-            : "image/jpeg";
-      skinDataUrl = `data:${mime};base64,${Buffer.from(bestSkin.bytes).toString("base64")}`;
+      try {
+        const saved = skinStore.saveBytes(bestSkin.bytes, bestSkin.name, {
+          activate: true,
+        });
+        skinDataUrl = saved.dataUrl;
+      } catch {
+        skinDataUrl = null;
+      }
     }
 
     return { skinDataUrl, clips };
@@ -986,6 +1097,12 @@ app.whenReady().then(async () => {
   }
   const storePath = path.join(app.getPath("userData"), "local-library.json");
   const kvPath = path.join(app.getPath("userData"), "kv-store.json");
+  const kv = createKvStore(kvPath);
+  const skinStore = new DesktopSkinStore(
+    path.join(app.getPath("userData"), "skins"),
+    kv
+  );
+  skinStore.migrateLegacyDataUrl();
   libraryService = new LocalLibraryService(storePath);
   let initialRescanPromise: Promise<unknown> | null = null;
   const ensureInitialRescan = () => {
@@ -1009,12 +1126,12 @@ app.whenReady().then(async () => {
     await ensureInitialRescan();
     console.log("[selftest] app ready, initializing...");
   }
-  registerIpc(libraryService, kvPath, selftestOut, ensureInitialRescan);
+  registerIpc(libraryService, kv, skinStore, selftestOut, ensureInitialRescan);
   if (selftestOut) {
     let code = 1;
     try {
       console.log("[selftest] creating window + renderer server...");
-      mainWindow = await createWindow(selftestOut);
+      mainWindow = await createWindow(selftestOut, kv, skinStore);
       console.log("[selftest] entering runSelftest...");
       code = await runSelftest(mainWindow, selftestOut);
     } catch (err) {
@@ -1033,7 +1150,7 @@ app.whenReady().then(async () => {
     return;
   }
   try {
-    mainWindow = await createWindow(selftestOut);
+    mainWindow = await createWindow(selftestOut, kv, skinStore);
   } catch (err) {
     bootLog(`createWindow fatal error: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
     console.error("[desktop] createWindow error:", err);

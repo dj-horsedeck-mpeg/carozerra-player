@@ -396,11 +396,12 @@ export class FaceplateWidget {
         <div><b style="color:#12e0ff">PRESET 1-6</b> Pinned .lkd Clips</div>
         <div><b style="color:#12e0ff">RDM / S</b> Shuffle + Jump Random</div>
         <div><b style="color:#12e0ff">ENT / L</b> Library & Playlists</div>
-        <div><b style="color:#12e0ff">G / GALLERY</b> Animation Picker</div>
+        <div><b style="color:#12e0ff">OPEN / G</b> Animation & Skin Picker</div>
         <div><b style="color:#12e0ff">FUNC / F</b> Toggle OEL Glow</div>
         <div><b style="color:#12e0ff">EQ / EQ-EX</b> Glow / Scanlines</div>
         <div><b style="color:#12e0ff">DISP / TEXT</b> HUD Clock / Ticker</div>
         <div><b style="color:#12e0ff">AUDIO / SOURCE</b> Meters / Source</div>
+        <div><b style="color:#12e0ff">BAND / Esc</b> Close Drawer / Quit App</div>
       </div>
     `;
     el.addEventListener("click", () => this.hideHelp());
@@ -686,6 +687,10 @@ export class FaceplateWidget {
       this.container.style.cursor = hit ? "pointer" : "grab";
       if (!controlsEqual(hit, this.hoveredHit)) {
         this.hoveredHit = hit;
+        this.container.title =
+          hit?.control === "BAND"
+            ? "BAND: Close drawer / Quit app (Esc)"
+            : "";
         this.drawSkinCanvas();
       }
     });
@@ -705,6 +710,7 @@ export class FaceplateWidget {
       if (this.hoveredHit || this.pressedHit) {
         this.hoveredHit = null;
         this.pressedHit = null;
+        this.container.title = "";
         this.drawSkinCanvas();
       }
     });

@@ -27,7 +27,7 @@ const stripPersonalPlugin = {
       namespace: "store-stub",
     }));
     build.onLoad({ filter: /.*/, namespace: "store-stub" }, () => ({
-      contents: "export function registerPersonalIpc() {} export function registerPersonalProvidersAndAdapters() {}",
+      contents: "export function registerPersonalIpc() {} export function hasPersonalStagedSkin() { return false; } export function registerPersonalProvidersAndAdapters() {}",
       loader: "js",
     }));
   },

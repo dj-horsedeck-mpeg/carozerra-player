@@ -32,6 +32,7 @@ import { SpotifyPlaybackAdapter } from "./adapters/spotify-adapter.js";
 import { ClipGalleryController, createSlotFromClip, type GalleryClipSlot } from "./clip-gallery.js";
 import { HtmlAudioAdapter } from "./html-audio-adapter.js";
 import { SetupWizardController, getAutoOpenWizardStep } from "./setup-wizard.js";
+import { SkinsTabController } from "./skins-tab.js";
 import {
   buildSubsonicConfigFromForm,
   escapeHtmlAttr,
@@ -45,11 +46,15 @@ import {
 } from "./source-refresh.js";
 import { classifySdkDiagnostic } from "../shared/sdk-diagnostics.js";
 import {
+  DEFAULT_DESKTOP_STORE_SKIN,
+  DESKTOP_CUSTOM_SKIN_ID_KEY,
   DESKTOP_CUSTOM_SKIN_KEY,
   DESKTOP_SKIN_KEY,
+  DESKTOP_STOCK_SKINS,
   getDesktopStockSkin,
   resolveDesktopSkin,
   type DesktopBuiltInSkinId,
+  type SavedCustomSkinItem,
 } from "../shared/stock-skins.js";
 
 declare const __BUILD_FLAVOR__: "store" | "personal" | undefined;
@@ -83,6 +88,7 @@ async function createRendererKvStore(): Promise<KeyValueStore> {
     "ui:presetPins",
     "ui:stockSkin",
     "ui:customSkin",
+    "ui:customSkinId",
     "ui:activeClip",
     "ui:onboardingDone",
     "ui:onboardingSeen",
@@ -212,8 +218,10 @@ async function bootstrap(): Promise<void> {
   const drawerEl = document.getElementById("drawer")!;
   const tabLibraryBtn = document.getElementById("tab-library")!;
   const tabGalleryBtn = document.getElementById("tab-gallery")!;
+  const tabSkinsBtn = document.getElementById("tab-skins")!;
   const libraryViewEl = document.getElementById("library-view")!;
   const galleryViewEl = document.getElementById("gallery-view")!;
+  const skinsViewEl = document.getElementById("skins-view")!;
   const flavorBadge = document.getElementById("flavor-badge")!;
   const rdmBadge = document.getElementById("rdm-badge")!;
   const setupBadge = document.getElementById("setup-badge")!;
@@ -242,16 +250,20 @@ async function bootstrap(): Promise<void> {
   flavorBadge.textContent = `FLAVOR: ${flavor.toUpperCase()}`;
 
   let drawerOpen = false;
-  let drawerTab: "library" | "gallery" = "library";
+  let drawerTab: "library" | "gallery" | "skins" = "library";
   let reopenDrawerAfterWizard = false;
   let setupWizard: SetupWizardController | null = null;
+  let skinsTab: SkinsTabController | null = null;
   let activeSource: SourceId | "queue" = "local";
   let playlists: UnifiedPlaylist[] = [];
   let activePlaylistId = "local:all";
   let visibleTracks: UnifiedTrack[] = [];
   const availableProviders = registry.list();
 
-  const applyDrawerLayout = async (open: boolean, tab: "library" | "gallery") => {
+  const applyDrawerLayout = async (
+    open: boolean,
+    tab: "library" | "gallery" | "skins"
+  ) => {
     if (open && setupWizard?.isOpen()) {
       reopenDrawerAfterWizard = false;
       await setupWizard.close();
@@ -261,17 +273,29 @@ async function bootstrap(): Promise<void> {
     drawerEl.classList.toggle("open", drawerOpen);
     tabLibraryBtn.classList.toggle("active", tab === "library");
     tabGalleryBtn.classList.toggle("active", tab === "gallery");
+    tabSkinsBtn.classList.toggle("active", tab === "skins");
     libraryViewEl.classList.toggle("active", tab === "library");
     galleryViewEl.classList.toggle("active", tab === "gallery");
+    skinsViewEl.classList.toggle("active", tab === "skins");
     sourceTabsEl.style.display = tab === "library" ? "flex" : "none";
     searchInput.placeholder =
       tab === "gallery"
         ? "Filter animations (name or category)..."
-        : "Search tracks or playlists...";
-    await bridge.setDrawerHeight(drawerOpen ? (tab === "gallery" ? 375 : 320) : 0);
+        : tab === "skins"
+          ? "Filter skins..."
+          : "Search tracks or playlists...";
+    if (tab === "skins") {
+      skinsTab?.render();
+    }
+    await bridge.setDrawerHeight(
+      drawerOpen ? (tab === "library" ? 320 : 375) : 0
+    );
   };
 
-  const toggleDrawer = async (force?: boolean, preferredTab?: "library" | "gallery") => {
+  const toggleDrawer = async (
+    force?: boolean,
+    preferredTab?: "library" | "gallery" | "skins"
+  ) => {
     const nextTab = preferredTab ?? drawerTab;
     const nextOpen =
       force !== undefined
@@ -459,11 +483,66 @@ async function bootstrap(): Promise<void> {
   });
 
   let defaultPersonalSkinUrl: string | null = null;
+  let savedCustomSkins: SavedCustomSkinItem[] = await bridge
+    .skinsListCustom()
+    .catch(() => []);
   const skinSelectEl = document.getElementById("gal-skin-select") as HTMLSelectElement | null;
 
+  const rebuildSkinSelectOptions = () => {
+    if (!skinSelectEl) return;
+    skinSelectEl.innerHTML = "";
+    for (const s of DESKTOP_STOCK_SKINS) {
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      opt.textContent = s.label;
+      skinSelectEl.appendChild(opt);
+    }
+    if (defaultPersonalSkinUrl) {
+      const opt = document.createElement("option");
+      opt.value = "personal";
+      opt.textContent = "Personal Staged Skin";
+      skinSelectEl.appendChild(opt);
+    }
+    for (const item of savedCustomSkins) {
+      const opt = document.createElement("option");
+      opt.value = `custom:${item.id}`;
+      opt.textContent = item.label;
+      skinSelectEl.appendChild(opt);
+    }
+    const importOpt = document.createElement("option");
+    importOpt.value = "import";
+    importOpt.textContent = "Import Custom Skin...";
+    skinSelectEl.appendChild(importOpt);
+  };
+
   const syncSkinUi = () => {
-    const resolved = resolveDesktopSkin(kvStore, flavor, defaultPersonalSkinUrl);
-    if (skinSelectEl) skinSelectEl.value = resolved.selection;
+    rebuildSkinSelectOptions();
+    const resolved = resolveDesktopSkin(
+      kvStore,
+      flavor,
+      defaultPersonalSkinUrl,
+      savedCustomSkins
+    );
+    if (skinSelectEl) {
+      if (resolved.selection === "custom" && resolved.customId) {
+        skinSelectEl.value = `custom:${resolved.customId}`;
+      } else if (
+        resolved.selection === "personal" ||
+        (resolved.selection === "custom" &&
+          !resolved.customId &&
+          defaultPersonalSkinUrl &&
+          resolved.url === defaultPersonalSkinUrl)
+      ) {
+        skinSelectEl.value = "personal";
+      } else if (
+        resolved.selection === "silver" ||
+        resolved.selection === "gunmetal" ||
+        resolved.selection === "svg"
+      ) {
+        skinSelectEl.value = resolved.selection;
+      }
+    }
+    skinsTab?.render();
     return resolved;
   };
 
@@ -473,12 +552,35 @@ async function bootstrap(): Promise<void> {
     return resolved;
   };
 
+  const refreshSavedSkins = async () => {
+    savedCustomSkins = await bridge.skinsListCustom().catch(() => []);
+    return savedCustomSkins;
+  };
+
   const selectStockSkinAction = (id: DesktopBuiltInSkinId) => {
     kvStore.set(DESKTOP_SKIN_KEY, id);
     const spec = getDesktopStockSkin(id);
     syncSkinUi();
     widget.setSkinImage(spec.url);
     widget.flash(spec.label.toUpperCase());
+  };
+
+  const selectPersonalSkinAction = () => {
+    if (!defaultPersonalSkinUrl) return;
+    kvStore.set(DESKTOP_SKIN_KEY, "personal");
+    syncSkinUi();
+    widget.setSkinImage(defaultPersonalSkinUrl);
+    widget.flash("PERSONAL SKIN");
+  };
+
+  const selectCustomSkinById = (id: string) => {
+    const target = savedCustomSkins.find((item) => item.id === id);
+    if (!target) return;
+    kvStore.set(DESKTOP_SKIN_KEY, "custom");
+    kvStore.set(DESKTOP_CUSTOM_SKIN_ID_KEY, target.id);
+    syncSkinUi();
+    widget.setSkinImage(target.dataUrl);
+    widget.flash(target.label.toUpperCase());
   };
 
   // Apply stock/saved skin immediately on startup so store builds launch with 2000s Silver Chrome.
@@ -498,6 +600,7 @@ async function bootstrap(): Promise<void> {
   // Wire Gallery & Drawer bar controls
   tabLibraryBtn.onclick = () => void toggleDrawer(true, "library");
   tabGalleryBtn.onclick = () => void toggleDrawer(true, "gallery");
+  tabSkinsBtn.onclick = () => void toggleDrawer(true, "skins");
   helpBadge.onclick = () => widget.toggleHelp();
 
   document.getElementById("gallery-fps")!.addEventListener("input", (ev) => {
@@ -554,31 +657,97 @@ async function bootstrap(): Promise<void> {
     }
     return decoded.length;
   };
-  const pickCustomSkinAction = async () => {
-    const url = await bridge.skinPickCustom();
-    if (!url) {
+  const importCustomSkinAction = async () => {
+    try {
+      const res = await bridge.skinsImport();
+      if (!res) {
+        syncSkinUi();
+        return;
+      }
+      if (res.clips.length) {
+        const decoded = res.clips
+          .map((s) => {
+            try {
+              return decodeLkd(s.bytes, s.name);
+            } catch {
+              return null;
+            }
+          })
+          .filter((c): c is NonNullable<typeof c> => c !== null);
+        if (decoded.length) {
+          gallery?.addCustomClips(decoded, true);
+        }
+      }
+      await refreshSavedSkins();
+      if (res.skin) {
+        kvStore.set(DESKTOP_SKIN_KEY, "custom");
+        kvStore.set(DESKTOP_CUSTOM_SKIN_ID_KEY, res.skin.id);
+        syncSkinUi();
+        widget.setSkinImage(res.skin.dataUrl);
+        widget.flash(res.skin.label.toUpperCase());
+      } else {
+        syncSkinUi();
+        widget.flash(`IMPORTED ${res.clips.length} CLIP(S)`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to import skin";
+      widget.flash(msg.slice(0, 32).toUpperCase());
       syncSkinUi();
-      return;
     }
-    kvStore.set(DESKTOP_CUSTOM_SKIN_KEY, url);
-    kvStore.set(DESKTOP_SKIN_KEY, "custom");
-    syncSkinUi();
-    widget.setSkinImage(url);
-    widget.flash("CUSTOM SKIN LOADED");
   };
+
+  const removeCustomSkinAction = async (id: string) => {
+    const res = await bridge.skinsDeleteCustom(id).catch(() => ({
+      deleted: false,
+      nextSelection: null,
+    }));
+    if (!res.deleted) return;
+    await refreshSavedSkins();
+    if (res.nextSelection) {
+      kvStore.set(DESKTOP_SKIN_KEY, res.nextSelection);
+      kvStore.del(DESKTOP_CUSTOM_SKIN_ID_KEY);
+    }
+    const resolved = applyResolvedSkin();
+    widget.flash(resolved.label.toUpperCase());
+  };
+
+  const resetToDefaultSkinAction = () => {
+    kvStore.set(DESKTOP_SKIN_KEY, DEFAULT_DESKTOP_STORE_SKIN);
+    const resolved = applyResolvedSkin();
+    widget.flash(resolved.label.toUpperCase());
+  };
+
+  skinsTab = new SkinsTabController({
+    statusEl: document.getElementById("skins-active-badge")!,
+    gridEl: document.getElementById("skins-grid")!,
+    importBtn: document.getElementById("skins-import-btn") as HTMLButtonElement,
+    resetBtn: document.getElementById("skins-reset-btn") as HTMLButtonElement,
+    getResolvedSkin: () =>
+      resolveDesktopSkin(kvStore, flavor, defaultPersonalSkinUrl, savedCustomSkins),
+    getCustomSkins: () => savedCustomSkins,
+    getPersonalSkinUrl: () => defaultPersonalSkinUrl,
+    onSelectStock: (id) => selectStockSkinAction(id),
+    onSelectPersonal: () => selectPersonalSkinAction(),
+    onSelectCustom: (id) => selectCustomSkinById(id),
+    onImportCustom: () => importCustomSkinAction(),
+    onRemoveCustom: (id) => removeCustomSkinAction(id),
+    onResetDefault: () => resetToDefaultSkinAction(),
+  });
+  skinsTab.render();
 
   if (skinSelectEl) {
     skinSelectEl.onchange = () => {
       const value = skinSelectEl.value;
-      if (value === "custom") {
-        const customUrl = kvStore.get<string>(DESKTOP_CUSTOM_SKIN_KEY);
-        if (customUrl) {
-          kvStore.set(DESKTOP_SKIN_KEY, "custom");
-          widget.setSkinImage(customUrl);
-          widget.flash("CUSTOM SKIN");
-        } else {
-          void pickCustomSkinAction();
-        }
+      if (value === "import") {
+        void importCustomSkinAction();
+        return;
+      }
+      if (value === "personal") {
+        selectPersonalSkinAction();
+        return;
+      }
+      if (value.startsWith("custom:")) {
+        selectCustomSkinById(value.slice("custom:".length));
         return;
       }
       selectStockSkinAction(value as DesktopBuiltInSkinId);
@@ -587,13 +756,8 @@ async function bootstrap(): Promise<void> {
 
   document.getElementById("gal-import-files")!.onclick = () => void importClipFilesAction();
   document.getElementById("gal-import-folder")!.onclick = () => void importClipFolderAction();
-  document.getElementById("gal-skin")!.onclick = () => void pickCustomSkinAction();
-  document.getElementById("gal-skin-reset")!.onclick = () => {
-    kvStore.del(DESKTOP_CUSTOM_SKIN_KEY);
-    kvStore.del(DESKTOP_SKIN_KEY);
-    const resolved = applyResolvedSkin();
-    widget.flash(resolved.label.toUpperCase());
-  };
+  document.getElementById("gal-skin")!.onclick = () => void toggleDrawer(true, "skins");
+  document.getElementById("gal-skin-reset")!.onclick = () => resetToDefaultSkinAction();
   document.getElementById("gal-pioneer-guide")!.onclick = () => {
     void setupWizard?.open(3);
   };
@@ -672,6 +836,8 @@ async function bootstrap(): Promise<void> {
   bridge.onMenuAction((action) => {
     if (action === "open-gallery") void toggleDrawer(true, "gallery");
     else if (action === "open-library") void toggleDrawer(true, "library");
+    else if (action === "open-skins") void toggleDrawer(true, "skins");
+    else if (action === "import-skin") void importCustomSkinAction();
     else if (action === "open-setup-wizard") void setupWizard?.open(1);
     else if (action === "open-pioneer-guide") void setupWizard?.open(3);
     else if (action === "toggle-glow") {
@@ -681,7 +847,10 @@ async function bootstrap(): Promise<void> {
     else if (action === "skin-silver") selectStockSkinAction("silver");
     else if (action === "skin-gunmetal") selectStockSkinAction("gunmetal");
     else if (action === "skin-svg") selectStockSkinAction("svg");
-    else if (action === "pick-skin") void pickCustomSkinAction();
+    else if (action === "skin-personal") selectPersonalSkinAction();
+    else if (action.startsWith("skin-custom:")) {
+      selectCustomSkinById(action.slice("skin-custom:".length));
+    } else if (action === "pick-skin") void importCustomSkinAction();
     else if (action === "toggle-help") widget.toggleHelp();
   });
 
@@ -1347,6 +1516,8 @@ async function bootstrap(): Promise<void> {
   searchInput.addEventListener("input", () => {
     if (drawerTab === "gallery") {
       gallery?.setSearchQuery(searchInput.value);
+    } else if (drawerTab === "skins") {
+      skinsTab?.setSearchQuery(searchInput.value);
     } else {
       void loadActivePlaylistTracks();
     }
@@ -1452,7 +1623,11 @@ async function bootstrap(): Promise<void> {
     },
     openExternal: (url) => bridge.openExternal(url),
     copyText: (text) => bridge.copyText(text),
-    pickCustomSkin: () => bridge.skinPickCustom(),
+    pickCustomSkin: async () => {
+      const url = await bridge.skinPickCustom();
+      if (url) await refreshSavedSkins();
+      return url;
+    },
     pickSkinAndClipsFolder: async () => {
       const res = await bridge.pickSkinAndClipsFolder();
       if (!res.folderPath) {
@@ -1469,6 +1644,9 @@ async function bootstrap(): Promise<void> {
         .filter((c): c is NonNullable<typeof c> => c !== null);
       if (decoded.length) {
         gallery?.addCustomClips(decoded, true);
+      }
+      if (res.skinDataUrl) {
+        await refreshSavedSkins();
       }
       return {
         folderPath: res.folderPath,
@@ -1490,6 +1668,9 @@ async function bootstrap(): Promise<void> {
       if (decoded.length) {
         gallery?.addCustomClips(decoded, true);
       }
+      if (res.skinDataUrl) {
+        await refreshSavedSkins();
+      }
       return {
         skinDataUrl: res.skinDataUrl,
         clipsCount: decoded.length,
@@ -1497,18 +1678,37 @@ async function bootstrap(): Promise<void> {
     },
     applyCustomSkinDataUrl: (dataUrl) => {
       if (dataUrl) {
-        kvStore.set(DESKTOP_CUSTOM_SKIN_KEY, dataUrl);
-        kvStore.set(DESKTOP_SKIN_KEY, "custom");
-        syncSkinUi();
+        const existingMatch = savedCustomSkins.find(
+          (item) => item.dataUrl === dataUrl
+        );
+        if (existingMatch) {
+          kvStore.set(DESKTOP_SKIN_KEY, "custom");
+          kvStore.set(DESKTOP_CUSTOM_SKIN_ID_KEY, existingMatch.id);
+          syncSkinUi();
+          widget.setSkinImage(existingMatch.dataUrl);
+          return;
+        }
         widget.setSkinImage(dataUrl);
+        void bridge
+          .skinsSaveCustom(dataUrl, "Custom Skin")
+          .then(async (saved) => {
+            await refreshSavedSkins();
+            kvStore.set(DESKTOP_SKIN_KEY, "custom");
+            kvStore.set(DESKTOP_CUSTOM_SKIN_ID_KEY, saved.id);
+            syncSkinUi();
+          })
+          .catch(() => {});
       } else {
-        kvStore.del(DESKTOP_CUSTOM_SKIN_KEY);
-        kvStore.del(DESKTOP_SKIN_KEY);
-        applyResolvedSkin();
+        resetToDefaultSkinAction();
       }
     },
     getSelectedSkin: () => {
-      const resolved = resolveDesktopSkin(kvStore, flavor, defaultPersonalSkinUrl);
+      const resolved = resolveDesktopSkin(
+        kvStore,
+        flavor,
+        defaultPersonalSkinUrl,
+        savedCustomSkins
+      );
       return { selection: resolved.selection, label: resolved.label };
     },
     selectStockSkin: (id) => {
@@ -1519,7 +1719,11 @@ async function bootstrap(): Promise<void> {
     importDroppedLkdFiles: (items) => saveAndActivateLkdItems(items),
     getClipSummary: () => ({
       totalClips: gallery?.getSlotCount() ?? clipSlots.length,
-      hasCustomSkin: Boolean(kvStore.get<string>("ui:customSkin") || defaultPersonalSkinUrl),
+      hasCustomSkin: Boolean(
+        savedCustomSkins.length > 0 ||
+          kvStore.get<string>(DESKTOP_CUSTOM_SKIN_KEY) ||
+          defaultPersonalSkinUrl
+      ),
     }),
     onOpenChange: async (open) => {
       if (open) {
@@ -1529,7 +1733,7 @@ async function bootstrap(): Promise<void> {
       } else if (reopenDrawerAfterWizard) {
         reopenDrawerAfterWizard = false;
         drawerEl.classList.add("open");
-        await bridge.setDrawerHeight(drawerTab === "gallery" ? 375 : 320);
+        await bridge.setDrawerHeight(drawerTab === "library" ? 320 : 375);
       } else {
         await bridge.setDrawerHeight(0);
       }
@@ -1554,7 +1758,9 @@ async function bootstrap(): Promise<void> {
     hasLocalLibrary: localSnap.tracks.length > 0 || localSnap.folders.length > 0,
     hasSpotifyClientId: Boolean(spotifyPremium.getClientId()),
     hasSpotifyToken: Boolean(kvStore.get("sp:token")),
-    hasCustomSkin: Boolean(kvStore.get<string>("ui:customSkin")),
+    hasCustomSkin: Boolean(
+      savedCustomSkins.length > 0 || kvStore.get<string>(DESKTOP_CUSTOM_SKIN_KEY)
+    ),
     flavor,
     storeLookPromptDone: kvStore.get<boolean>("ui:storeLookPromptDone") === true,
   });

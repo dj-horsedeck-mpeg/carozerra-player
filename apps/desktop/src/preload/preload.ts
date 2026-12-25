@@ -5,6 +5,10 @@ import type {
   LocalLibrarySnapshot,
   LyricsPayload,
 } from "@carozerra/core";
+import type {
+  DesktopBuiltInSkinId,
+  SavedCustomSkinItem,
+} from "../shared/stock-skins.js";
 
 declare const __BUILD_FLAVOR__: "store" | "personal";
 
@@ -74,6 +78,16 @@ export interface CarozerraDesktopBridge {
   clipsPickFolder(): Promise<PickedClipPayload[]>;
   clipsSaveDropped(items: Array<{ name: string; bytes: Uint8Array }>): Promise<PickedClipPayload[]>;
   skinPickCustom(): Promise<string | null>;
+  skinsListCustom(): Promise<SavedCustomSkinItem[]>;
+  skinsImport(): Promise<{
+    skin: SavedCustomSkinItem | null;
+    clips: PickedClipPayload[];
+  } | null>;
+  skinsSaveCustom(dataUrl: string, label?: string): Promise<SavedCustomSkinItem>;
+  skinsDeleteCustom(id: string): Promise<{
+    deleted: boolean;
+    nextSelection: DesktopBuiltInSkinId | null;
+  }>;
   pickSkinAndClipsFolder(): Promise<{
     folderPath: string | null;
     skinDataUrl: string | null;
@@ -129,6 +143,12 @@ const bridge: CarozerraDesktopBridge = {
   clipsPickFolder: () => ipcRenderer.invoke("clips:pick-folder"),
   clipsSaveDropped: (items) => ipcRenderer.invoke("clips:save-dropped", items),
   skinPickCustom: () => ipcRenderer.invoke("skin:pick-custom"),
+  skinsListCustom: () => ipcRenderer.invoke("skins:list-custom"),
+  skinsImport: () => ipcRenderer.invoke("skins:import"),
+  skinsSaveCustom: (dataUrl: string, label?: string) =>
+    ipcRenderer.invoke("skins:save-custom", { dataUrl, label }),
+  skinsDeleteCustom: (id: string) =>
+    ipcRenderer.invoke("skins:delete-custom", id),
   pickSkinAndClipsFolder: () => ipcRenderer.invoke("skin-and-clips:pick-folder"),
   downloadPioneerPack: () => ipcRenderer.invoke("skin-and-clips:download-pack"),
   getFilePath: (file) => webUtils.getPathForFile(file),

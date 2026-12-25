@@ -1,11 +1,27 @@
 import type { KeyValueStore } from "@carozerra/core";
 
 export type DesktopBuiltInSkinId = "silver" | "gunmetal" | "svg";
-export type DesktopSkinSelection = DesktopBuiltInSkinId | "custom";
+export type DesktopSkinSelection = DesktopBuiltInSkinId | "custom" | "personal";
 
 export const DESKTOP_SKIN_KEY = "ui:stockSkin";
 export const DESKTOP_CUSTOM_SKIN_KEY = "ui:customSkin";
+export const DESKTOP_CUSTOM_SKIN_ID_KEY = "ui:customSkinId";
+export const DESKTOP_CUSTOM_SKINS_KEY = "ui:customSkins";
 export const DEFAULT_DESKTOP_STORE_SKIN: DesktopBuiltInSkinId = "silver";
+
+export type DesktopCustomSkinMime = "image/png" | "image/jpeg" | "image/webp";
+
+export interface SavedCustomSkinMeta {
+  readonly id: string;
+  readonly label: string;
+  readonly fileName: string;
+  readonly mime: DesktopCustomSkinMime;
+  readonly createdAt: number;
+}
+
+export interface SavedCustomSkinItem extends SavedCustomSkinMeta {
+  readonly dataUrl: string;
+}
 
 export interface DesktopStockSkinSpec {
   readonly id: DesktopBuiltInSkinId;
@@ -40,7 +56,9 @@ export function isDesktopBuiltInSkinId(
 export function isDesktopSkinSelection(
   value: unknown
 ): value is DesktopSkinSelection {
-  return isDesktopBuiltInSkinId(value) || value === "custom";
+  return (
+    isDesktopBuiltInSkinId(value) || value === "custom" || value === "personal"
+  );
 }
 
 export function getDesktopStockSkin(
@@ -51,35 +69,71 @@ export function getDesktopStockSkin(
 
 export function getDesktopSkinLabel(selection: DesktopSkinSelection): string {
   if (selection === "custom") return "Custom Imported Skin";
+  if (selection === "personal") return "Personal Staged Skin";
   return getDesktopStockSkin(selection).label;
 }
 
 export interface ResolvedDesktopSkin {
   readonly selection: DesktopSkinSelection;
+  readonly customId?: string | null;
   readonly label: string;
   readonly url: string | null;
 }
 
 /**
- * Resolve which faceplate skin should be displayed on desktop startup or reset.
+ * Resolve which faceplate skin should be displayed on desktop startup or switch.
  * - `BUILD_FLAVOR=store` defaults to **2000s Silver Chrome** (`./skins/carozerra-silver.webp`).
  * - `BUILD_FLAVOR=personal` preserves the staged personal default skin when no explicit choice is saved.
- * - If `"custom"` is selected but no custom data URL exists, falls back cleanly to the default skin.
+ * - Saved custom skins in `userData/skins/` are matched by `ui:customSkinId` (falling back to
+ *   legacy `ui:customSkin` data URLs, then to the default stock skin if deleted/missing).
  */
 export function resolveDesktopSkin(
   kvStore: Pick<KeyValueStore, "get">,
   flavor: "store" | "personal",
-  personalDefaultUrl: string | null = null
+  personalDefaultUrl: string | null = null,
+  savedCustomSkins: readonly Pick<SavedCustomSkinItem, "id" | "label" | "dataUrl">[] = []
 ): ResolvedDesktopSkin {
   const savedChoice = kvStore.get<string>(DESKTOP_SKIN_KEY);
-  const customUrl = kvStore.get<string>(DESKTOP_CUSTOM_SKIN_KEY);
+  const savedCustomId = kvStore.get<string>(DESKTOP_CUSTOM_SKIN_ID_KEY);
+  const legacyCustomUrl = kvStore.get<string>(DESKTOP_CUSTOM_SKIN_KEY);
+
+  const matchSavedCustom = () => {
+    if (!savedCustomSkins.length) return null;
+    if (savedCustomId) {
+      const exact = savedCustomSkins.find((s) => s.id === savedCustomId);
+      if (exact) return exact;
+      return null;
+    }
+    return savedCustomSkins[0] ?? null;
+  };
+
+  if (savedChoice === "personal") {
+    if (flavor === "personal" && personalDefaultUrl) {
+      return {
+        selection: "personal",
+        label: "Personal Staged Skin",
+        url: personalDefaultUrl,
+      };
+    }
+    const fallback = getDesktopStockSkin(DEFAULT_DESKTOP_STORE_SKIN);
+    return { selection: fallback.id, label: fallback.label, url: fallback.url };
+  }
 
   if (savedChoice === "custom") {
-    if (customUrl) {
+    const matched = matchSavedCustom();
+    if (matched) {
+      return {
+        selection: "custom",
+        customId: matched.id,
+        label: matched.label,
+        url: matched.dataUrl,
+      };
+    }
+    if (legacyCustomUrl) {
       return {
         selection: "custom",
         label: "Custom Imported Skin",
-        url: customUrl,
+        url: legacyCustomUrl,
       };
     }
     if (flavor === "personal" && personalDefaultUrl) {
@@ -98,12 +152,21 @@ export function resolveDesktopSkin(
     return { selection: stock.id, label: stock.label, url: stock.url };
   }
 
-  // No explicit built-in choice saved yet: respect legacy custom skin or personal default.
-  if (customUrl) {
+  // No explicit built-in choice saved yet: respect saved custom skin or personal default.
+  const firstCustom = matchSavedCustom();
+  if (firstCustom) {
+    return {
+      selection: "custom",
+      customId: firstCustom.id,
+      label: firstCustom.label,
+      url: firstCustom.dataUrl,
+    };
+  }
+  if (legacyCustomUrl) {
     return {
       selection: "custom",
       label: "Custom Imported Skin",
-      url: customUrl,
+      url: legacyCustomUrl,
     };
   }
   if (flavor === "personal" && personalDefaultUrl) {

@@ -63,9 +63,10 @@ const appDir = path.join(outDir, "resources", "app");
 fs.mkdirSync(path.join(appDir, "assets"), { recursive: true });
 for (const file of fs.readdirSync(path.join(desktopRoot, "dist"))) {
   if (file.endsWith(".png")) continue;
-  fs.copyFileSync(
+  fs.cpSync(
     path.join(desktopRoot, "dist", file),
-    path.join(appDir, file)
+    path.join(appDir, file),
+    { recursive: true }
   );
 }
 const icoSrc = path.join(desktopRoot, "assets", "carozerra.ico");
