@@ -9,7 +9,7 @@ Phase 3B **Expo SDK 55 / React Native** mobile client for iOS and Android. It is
 - **Portrait tabs:** Settings/Connection, Playlists, Albums, Search, Local, and Downloads, plus a persistent Now Playing bar with previous/play/pause/next and accessible RDM state.
 - **Landscape dashboard:** contain-fits `1559 x 503` (scale `min(w/1559, h/503)`, centered offsets), memoized brand-free SVG bezel or validated user raster skin, normalized touch inversion that rejects letterbox taps, all 18 Geometry hitboxes, and non-overlapping accessible press targets. `expo-keep-awake` is active only while the dashboard is foregrounded.
 - **OEL rendering:** validated `.lkd` clips are decoded once and rendered as integer-cell SVG paths on the `256 x 64` grid at a cadence capped to 15 fps, with elapsed-time frame skipping, bounded frame caching, black HUD cutouts, and a clipped time-based pixel-font ticker. Invalid/missing clips use a generated synthetic fallback.
-- **Skin import:** runtime local import of PNG/JPEG/WebP faceplate rasters and `.lkd` clips, plus validated bundled assets in `BUILD_FLAVOR=personal` local builds.
+- **Skin import:** runtime local import of PNG/JPEG/WebP faceplate rasters, `.lkd` clips, and 1-tap `.zip` / `.carozerra-skin` packs (from a local file or user-pasted HTTPS URL), plus validated bundled assets in `BUILD_FLAVOR=personal` local builds. Built-in skins (**2000s Silver Chrome**, **Stealth Gunmetal**, **Minimal Vector (SVG)**) remain selectable at any time, and **Delete Imported Pack** removes imported pack files from `Paths.document/skins/<packId>/`.
 - **Server & auth:** OpenSubsonic `1.16.1` `u/t/s` (MD5 + random salt), `apiKey`, and explicit TLS-only legacy `p=enc:`; primary HTTPS URL plus optional explicitly trusted LAN URL (`http://127.0.0.1` or private LAN IP only), with identity-checked LAN failover on timeout/unreachable errors only. Tokens and passwords stay in `expo-secure-store`; only non-secret pointers are stored in AsyncStorage.
 - **Playback:** one headless `expo-audio` player (`createAudioPlayer`) owns playback, lock-screen metadata/controls, 20-second lookahead preloading, stale load/finish guards, and a single playback controller with stable queue occurrence IDs. Playback state persists across rotation; restore/resume is paused.
 - **Offline:** foreground resumable downloads to opaque `.part` files under `Paths.document/saved-library/<server>`, integrity validation before atomic rename, cache lookahead under `Paths.cache/audio-cache`, and server-partition purge on logout. On iOS, the Apple-only `modules/backup-exclusion` local Expo module sets and confirms `isExcludedFromBackup`; if unavailable, saved downloads fail closed (disabled).
@@ -78,7 +78,35 @@ Saved downloads require an Apple-only local Expo module (`modules/backup-exclusi
 - **LAN failover:** automatic fallback only uses a LAN server matching the fingerprint taken at connect time (software, extensions, music folders), and fails back to the primary within about 30 s of it recovering. Plain HTTP cannot authenticate a server, so a host that deliberately imitates yours could still receive a salted token. API keys are only sent to an HTTPS LAN address automatically. Reconnect once from Settings if the LAN server is refused.
 - **Cleartext by platform:** iOS sets `NSAllowsLocalNetworking` only. Android release builds block `http://`, so use HTTPS there (debug builds allow it).
 - **Credentials:** never written into cached audio filenames, saved stream URLs, source maps, or logs. Every metadata and media request resolves fresh request credentials.
-- **Skins/assets:** store bundles contain no `.lkd` binaries or private audio/images; only runtime user-imported files are copied into app-owned storage. Imported skin pointers are stored in AsyncStorage and files under app storage.
+- **Skins/assets:** store bundles contain no `.lkd` binaries or private audio/images; only runtime user-imported files are copied into app-owned storage. Imported skin pointers are stored in AsyncStorage and files under app storage (`Paths.document/skins/<packId>/`).
+
+## Skin Pack Format (`.zip` / `.carozerra-skin`)
+
+Users can import a full faceplate + animated OEL clip set in one tap from **Settings -> Faceplate skin & display clip** via **Import Skin Pack (.zip)** or **Import Skin Pack from URL** (HTTPS-only, 25 MiB max download, cross-origin redirects and private/loopback hosts rejected).
+
+### Archive Layout & Limits
+
+- **Supported entries:** optional `manifest.json`, PNG/JPEG/WebP faceplate raster (`<= 6 MiB`), and `.lkd` animation clips (`<= 8 MiB` each, `<= 1024x512`, `<= 512` frames).
+- **Security & memory guards:** max `128` archive entries, max `32 MiB` total uncompressed size, zip-slip / path traversal rejection (`..`, absolute paths, drive letters, backslashes), magic-byte image validation (SVG/HTML/executables rejected), and pre-inflation `.lkd` header/dimension checks.
+- **Ignored junk:** `__MACOSX/`, `.DS_Store`, `Thumbs.db`, `._*`, and `README` / `.txt` / `.md` documentation files are skipped automatically.
+- **Root directory stripping:** if all entries live inside a single top-level folder (such as a repository archive), that wrapper folder is stripped automatically.
+
+### Optional `manifest.json`
+
+```json
+{
+  "version": 1,
+  "name": "Midnight Teal Pack",
+  "faceplate": "faceplate.webp",
+  "clips": ["clips/01-wave.lkd", "clips/02-bars.lkd"]
+}
+```
+
+- `version` (optional): must be `1` when present.
+- `name` (optional): display name shown in Settings.
+- `faceplate` (optional): relative path to a PNG, JPEG, or WebP faceplate image (or `null` for a clip-only pack).
+- `clips` (optional): ordered list of relative `.lkd` clip paths.
+- **Auto-detection without `manifest.json`:** if no `manifest.json` is included, Carozerra validates all raster images and `.lkd` files in the archive, selects the primary faceplate image (preferring `faceplate.*`, `skin.*`, `bezel.*`, or `background.*`), and loads all `.lkd` clips in sorted path order.
 - **Native config:** `app.config.ts` enables `expo-audio` background playback with `microphonePermission: false` and `recordAudioAndroid: false`; `expo-secure-store` is plugged in; iOS adds `NSLocalNetworkUsageDescription`. Android declares `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_MEDIA_PLAYBACK` and the media3 `AudioControlsService` (`foregroundServiceType="mediaPlayback"`), with no recording permission and no `FOREGROUND_SERVICE_DATA_SYNC`. Android also sets `allowBackup=false` and blocks overlay, external-storage and vibrate permissions.
 
 ## Development, Verification & Store Scans

@@ -454,6 +454,121 @@ describe("store bundle scanner", () => {
     ]));
   });
 
+  it("allows only the two stock Carozerra WebP skins and rejects unauthorized or oversized assets", () => {
+    const stockDir = path.resolve(
+      __dirname,
+      "../../../packages/faceplate/assets/skins"
+    );
+    const silverBytes = fs.readFileSync(path.join(stockDir, "carozerra-silver.webp"));
+    const gunmetalBytes = fs.readFileSync(path.join(stockDir, "carozerra-gunmetal.webp"));
+
+    // Positive: exact filenames + Metro 32-hex hashed assets with metadata.json ext: webp
+    const okFixture = createFixture();
+    fs.mkdirSync(path.join(okFixture.distDir, "android/assets"), { recursive: true });
+    fs.mkdirSync(path.join(okFixture.distDir, "ios/assets"), { recursive: true });
+    fs.writeFileSync(
+      path.join(okFixture.distDir, "android/assets/carozerra-silver.webp"),
+      silverBytes
+    );
+    fs.writeFileSync(
+      path.join(okFixture.distDir, "android/assets/carozerra-gunmetal.webp"),
+      gunmetalBytes
+    );
+    const hashSilver = "0123456789abcdef0123456789abcdef";
+    const hashGunmetal = "fedcba9876543210fedcba9876543210";
+    fs.writeFileSync(
+      path.join(okFixture.distDir, "ios/assets", hashSilver),
+      silverBytes
+    );
+    fs.writeFileSync(
+      path.join(okFixture.distDir, "ios/assets", hashGunmetal),
+      gunmetalBytes
+    );
+    writeFile(
+      path.join(okFixture.distDir, "ios/metadata.json"),
+      JSON.stringify({
+        fileMetadata: {
+          ios: {
+            bundle: "_expo/static/js/ios/entry-ios.js",
+            assets: [
+              { path: `assets/${hashSilver}`, ext: "webp" },
+              { path: `assets/${hashGunmetal}`, ext: "webp" },
+            ],
+          },
+        },
+      })
+    );
+    const okResult = scanner.scanStoreBundle({
+      distDir: okFixture.distDir,
+      appDir: okFixture.appDir,
+    });
+    expect(okResult.errors).toEqual([]);
+    expect(okResult.ok).toBe(true);
+    expect(okResult.stats.assets).toBe(4);
+
+    // Negative 1: fake/unauthorized .webp image
+    const fakeFixture = createFixture();
+    fs.mkdirSync(path.join(fakeFixture.distDir, "android/assets"), { recursive: true });
+    fs.writeFileSync(
+      path.join(fakeFixture.distDir, "android/assets/fake-skin.webp"),
+      Buffer.from("RIFF\x10\x00\x00\x00WEBPVP8 fake")
+    );
+    expect(
+      rules(
+        scanner.scanStoreBundle({
+          distDir: fakeFixture.distDir,
+          appDir: fakeFixture.appDir,
+        })
+      )
+    ).toContain("unauthorized-asset");
+
+    // Negative 2: renamed copy of an allowlisted stock WebP
+    const renamedFixture = createFixture();
+    fs.mkdirSync(path.join(renamedFixture.distDir, "android/assets"), { recursive: true });
+    fs.writeFileSync(
+      path.join(renamedFixture.distDir, "android/assets/other-name.webp"),
+      silverBytes
+    );
+    expect(
+      rules(
+        scanner.scanStoreBundle({
+          distDir: renamedFixture.distDir,
+          appDir: renamedFixture.appDir,
+        })
+      )
+    ).toContain("unauthorized-asset");
+
+    // Negative 3: oversized asset (> 256 KiB ceiling)
+    const bigFixture = createFixture();
+    fs.mkdirSync(path.join(bigFixture.distDir, "android/assets"), { recursive: true });
+    fs.writeFileSync(
+      path.join(bigFixture.distDir, "android/assets/carozerra-silver.webp"),
+      Buffer.alloc(256 * 1024 + 1, 0)
+    );
+    expect(
+      rules(
+        scanner.scanStoreBundle({
+          distDir: bigFixture.distDir,
+          appDir: bigFixture.appDir,
+        })
+      )
+    ).toContain("asset-size-limit");
+
+    // Negative 4: .lkd binary and Pioneer filename stay forbidden
+    const bannedFixture = createFixture();
+    fs.mkdirSync(path.join(bannedFixture.distDir, "android/assets"), { recursive: true });
+    fs.writeFileSync(path.join(bannedFixture.distDir, "android/assets/clip.lkd"), "zLKD");
+    fs.writeFileSync(path.join(bannedFixture.distDir, "android/assets/pioneer.webp"), silverBytes);
+    expect(
+      rules(
+        scanner.scanStoreBundle({
+          distDir: bannedFixture.distDir,
+          appDir: bannedFixture.appDir,
+        })
+      )
+    ).toEqual(expect.arrayContaining(["private-asset"]));
+  });
+
   it("fails when a platform export is missing", () => {
     const fixture = createFixture();
     fs.rmSync(path.join(fixture.distDir, "ios"), { recursive: true, force: true });

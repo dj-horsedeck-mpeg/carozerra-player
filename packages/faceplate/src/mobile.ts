@@ -7,3 +7,4 @@
 export * from "./lkd/decoder.js";
 export * from "./oel/pixel-font.js";
 export * from "./svg/mobile-bezel.js";
+export * from "./zip/safe-unzip.js";

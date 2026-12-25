@@ -180,6 +180,8 @@ async function startRendererServer(): Promise<string> {
     ["index.html", "text/html; charset=utf-8"],
     ["renderer.js", "text/javascript; charset=utf-8"],
     ["renderer.js.map", "application/json; charset=utf-8"],
+    ["skins/carozerra-silver.webp", "image/webp"],
+    ["skins/carozerra-gunmetal.webp", "image/webp"],
   ]);
   await new Promise<void>((resolve, reject) => {
     const srv = http.createServer((req, res) => {
@@ -316,7 +318,16 @@ async function createWindow(selftestOut: string | null): Promise<BrowserWindow> 
       { type: "separator" },
       { label: "Toggle OEL Glow (F)", click: () => send("toggle-glow") },
       { label: "Import Custom .lkd Clips...", click: () => send("import-clips") },
-      { label: "Choose Custom Faceplate Skin...", click: () => send("pick-skin") },
+      {
+        label: "Faceplate Skin",
+        submenu: [
+          { label: "2000s Silver Chrome (Default)", click: () => send("skin-silver") },
+          { label: "Stealth Gunmetal", click: () => send("skin-gunmetal") },
+          { label: "Minimal Vector (SVG)", click: () => send("skin-svg") },
+          { type: "separator" },
+          { label: "Custom Imported Skin...", click: () => send("pick-skin") },
+        ],
+      },
       { type: "separator" },
       { label: "Setup Wizard", click: () => send("open-setup-wizard") },
       { label: "Pioneer Faceplate & Clips Guide...", click: () => send("open-pioneer-guide") },

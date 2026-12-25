@@ -14,11 +14,20 @@ import {
 } from "../playback/bootstrap";
 import { STREAM_BITRATES, type ServerFormInput } from "../server/profile";
 import {
-  clearImportedSkin,
-  loadBundledSkins,
+  DEFAULT_BUILT_IN_SKIN,
+  STOCK_SKINS,
+  createStockSkinAsset,
+  deleteImportedSkinPack,
+  getSkinChoiceForAsset,
+  importSkinPackFromUrl,
   loadImportedSkin,
   pickLkdClip,
   pickSkinImage,
+  pickSkinPackZip,
+  saveSkinChoice,
+  selectBuiltInSkin,
+  selectPackClip,
+  type BuiltInSkinId,
   type SkinAsset,
 } from "../skins/import";
 
@@ -42,6 +51,8 @@ export function ConnectionScreen(props: ConnectionScreenProps) {
   const [bitrate, setBitrate] = useState<(typeof STREAM_BITRATES)[number]>("original");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [skinPackUrl, setSkinPackUrl] = useState("");
+  const [skinBusy, setSkinBusy] = useState(false);
   const [skinFeedback, setSkinFeedback] = useState<string | null>(null);
 
   const formInput = (): ServerFormInput => ({
@@ -99,6 +110,7 @@ export function ConnectionScreen(props: ConnectionScreenProps) {
   };
 
   const handleImportImage = async () => {
+    if (skinBusy) return;
     setSkinFeedback(null);
     try {
       const picked = await pickSkinImage();
@@ -111,6 +123,7 @@ export function ConnectionScreen(props: ConnectionScreenProps) {
   };
 
   const handleImportClip = async () => {
+    if (skinBusy) return;
     setSkinFeedback(null);
     try {
       const picked = await pickLkdClip();
@@ -122,36 +135,143 @@ export function ConnectionScreen(props: ConnectionScreenProps) {
     }
   };
 
-  const handleResetSkin = async () => {
+  const describePack = (pack: Extract<SkinAsset, { kind: "pack" }>): string => {
+    const parts: string[] = [];
+    if (pack.imageUri) parts.push("faceplate");
+    if (pack.clips.length > 0) {
+      parts.push(`${pack.clips.length} clip${pack.clips.length === 1 ? "" : "s"}`);
+    }
+    return parts.join(" + ") || "pack";
+  };
+
+  const handleImportSkinPackZip = async () => {
+    if (skinBusy) return;
+    setSkinBusy(true);
     setSkinFeedback(null);
     try {
-      await clearImportedSkin();
-      const bundled = await loadBundledSkins();
-      onSkinChanged(bundled[0] ?? null);
+      const imported = await pickSkinPackZip();
+      if (!imported) return;
+      onSkinChanged(imported);
       setSkinFeedback(
-        bundled.length
-          ? `Using bundled asset: ${bundled[0]!.name}`
-          : "Using the built-in vector faceplate and synthetic clip."
+        `Imported skin pack "${imported.name}" (${describePack(imported)}).`
       );
     } catch (err) {
       setSkinFeedback(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSkinBusy(false);
     }
   };
 
-  const handleReloadImported = async () => {
+  const handleImportSkinPackUrl = async () => {
+    if (skinBusy) return;
+    setSkinBusy(true);
     setSkinFeedback(null);
     try {
-      const imported = await loadImportedSkin();
-      if (imported) {
-        onSkinChanged(imported);
-        setSkinFeedback(`Using imported asset: ${imported.name}`);
-      } else {
-        setSkinFeedback("No imported skin or clip is stored on this device.");
+      const imported = await importSkinPackFromUrl(skinPackUrl);
+      onSkinChanged(imported);
+      setSkinPackUrl("");
+      setSkinFeedback(
+        `Imported skin pack "${imported.name}" (${describePack(imported)}).`
+      );
+    } catch (err) {
+      setSkinFeedback(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSkinBusy(false);
+    }
+  };
+
+  const handleSelectPackClip = async (index: number) => {
+    if (skinBusy || skin?.kind !== "pack") return;
+    try {
+      const updated = await selectPackClip(skin, index);
+      onSkinChanged(updated);
+      const active = updated.clips[updated.activeClipIndex];
+      if (active) {
+        setSkinFeedback(`Selected pack clip: ${active.name}`);
       }
     } catch (err) {
       setSkinFeedback(err instanceof Error ? err.message : String(err));
     }
   };
+
+  const handleSelectStockSkin = async (id: BuiltInSkinId) => {
+    if (skinBusy) return;
+    setSkinFeedback(null);
+    try {
+      const next = await selectBuiltInSkin(id);
+      onSkinChanged(next);
+      setSkinFeedback(`Selected built-in skin: ${next.name}`);
+    } catch (err) {
+      setSkinFeedback(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleSelectCustomSkin = async () => {
+    if (skinBusy) return;
+    setSkinFeedback(null);
+    try {
+      const imported = await loadImportedSkin();
+      if (imported) {
+        await saveSkinChoice("custom");
+        onSkinChanged(imported);
+        setSkinFeedback(`Using custom skin: ${imported.name}`);
+        return;
+      }
+      setSkinBusy(true);
+      const pack = await pickSkinPackZip();
+      if (!pack) return;
+      onSkinChanged(pack);
+      setSkinFeedback(
+        `Imported skin pack "${pack.name}" (${describePack(pack)}).`
+      );
+    } catch (err) {
+      setSkinFeedback(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSkinBusy(false);
+    }
+  };
+
+  const handleDeleteImportedPack = async () => {
+    if (skinBusy) return;
+    setSkinBusy(true);
+    setSkinFeedback(null);
+    try {
+      const { deleted, fallbackSkin } = await deleteImportedSkinPack();
+      if (fallbackSkin) {
+        onSkinChanged(fallbackSkin);
+      } else if (skin && skin.kind !== "stock") {
+        onSkinChanged(createStockSkinAsset(DEFAULT_BUILT_IN_SKIN));
+      }
+      setSkinFeedback(
+        deleted
+          ? "Deleted imported skin pack from device storage."
+          : "No imported skin pack is stored on this device."
+      );
+    } catch (err) {
+      setSkinFeedback(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSkinBusy(false);
+    }
+  };
+
+  const handleReloadImported = async () => {
+    if (skinBusy) return;
+    setSkinFeedback(null);
+    try {
+      const imported = await loadImportedSkin();
+      if (imported) {
+        await saveSkinChoice("custom");
+        onSkinChanged(imported);
+        setSkinFeedback(`Using imported asset: ${imported.name}`);
+      } else {
+        setSkinFeedback("No imported skin or pack is stored on this device.");
+      }
+    } catch (err) {
+      setSkinFeedback(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const selectedSkinChoice = getSkinChoiceForAsset(skin);
 
   const connectionTone =
     state.connection === "connected"
@@ -341,42 +461,166 @@ export function ConnectionScreen(props: ConnectionScreenProps) {
       </Text>
 
       <Text style={styles.sectionTitle}>Faceplate skin & display clip</Text>
+      <Text style={styles.label}>Faceplate skin</Text>
+      <View style={styles.chipRow}>
+        {STOCK_SKINS.map((option) => (
+          <Pressable
+            key={option.id}
+            accessibilityRole="button"
+            accessibilityLabel={option.label}
+            accessibilityState={{ selected: selectedSkinChoice === option.id }}
+            onPress={() => void handleSelectStockSkin(option.id)}
+            style={[
+              styles.chip,
+              selectedSkinChoice === option.id && styles.chipActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.chipText,
+                selectedSkinChoice === option.id && styles.chipTextActive,
+              ]}
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        ))}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Custom Imported Skin"
+          accessibilityState={{ selected: selectedSkinChoice === "custom" }}
+          onPress={() => void handleSelectCustomSkin()}
+          style={[
+            styles.chip,
+            selectedSkinChoice === "custom" && styles.chipActive,
+          ]}
+        >
+          <Text
+            style={[
+              styles.chipText,
+              selectedSkinChoice === "custom" && styles.chipTextActive,
+            ]}
+          >
+            Custom Imported Skin
+          </Text>
+        </Pressable>
+      </View>
       <Text style={styles.hint}>
-        Current: {skin ? `${skin.name} (${skin.kind === "lkd" ? "animated clip" : "raster image"})` : "built-in vector faceplate and synthetic clip"}.
-        {" "}SVG and executable content are rejected; files are validated as data before use.
+        Current:{" "}
+        {skin
+          ? skin.kind === "stock"
+            ? `${skin.name} (built-in${skin.id === "svg" ? " vector" : " skin"})`
+            : skin.kind === "pack"
+              ? `${skin.name} (${describePack(skin)})`
+              : `${skin.name} (${skin.kind === "lkd" ? "animated clip" : "custom image"})`
+          : "Minimal Vector (SVG)"}.
+        {" "}SVG and executable content are rejected for custom imports; files are validated as data before use.
       </Text>
+      {skin?.kind === "pack" && skin.clips.length > 1 ? (
+        <>
+          <Text style={styles.label}>Active pack clip</Text>
+          <View style={styles.chipRow}>
+            {skin.clips.map((entry, idx) => (
+              <Pressable
+                key={`${entry.fileName}:${idx}`}
+                accessibilityRole="button"
+                accessibilityLabel={`Select clip ${entry.name}`}
+                accessibilityState={{ selected: idx === skin.activeClipIndex }}
+                onPress={() => void handleSelectPackClip(idx)}
+                style={[
+                  styles.chip,
+                  idx === skin.activeClipIndex && styles.chipActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    idx === skin.activeClipIndex && styles.chipTextActive,
+                  ]}
+                >
+                  {entry.name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : null}
+
+      <Text style={styles.label}>Import Skin Pack from URL</Text>
+      <TextInput
+        accessibilityLabel="Skin pack HTTPS URL"
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        placeholder="https://example.com/skin-pack.zip"
+        placeholderTextColor="#667d8f"
+        value={skinPackUrl}
+        onChangeText={setSkinPackUrl}
+        style={styles.input}
+      />
+      <Text style={styles.hint}>
+        HTTPS only (25 MiB max). Packs can include a PNG/JPEG/WebP faceplate, .lkd clips, and an optional manifest.json.
+      </Text>
+
+      <View style={styles.actionRowWrap}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Import Skin Pack (.zip)"
+          disabled={skinBusy}
+          onPress={() => void handleImportSkinPackZip()}
+          style={[styles.primaryButton, skinBusy && styles.disabled]}
+        >
+          <Text style={styles.primaryButtonText}>
+            {skinBusy ? "Importing…" : "Import Skin Pack (.zip)"}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Import Skin Pack from URL"
+          disabled={skinBusy}
+          onPress={() => void handleImportSkinPackUrl()}
+          style={[styles.secondaryButton, skinBusy && styles.disabled]}
+        >
+          <Text style={styles.secondaryButtonText}>Import Skin Pack from URL</Text>
+        </Pressable>
+      </View>
+
       <View style={styles.actionRowWrap}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Import faceplate image"
+          disabled={skinBusy}
           onPress={() => void handleImportImage()}
-          style={styles.secondaryButton}
+          style={[styles.secondaryButton, skinBusy && styles.disabled]}
         >
           <Text style={styles.secondaryButtonText}>Import image</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Import display clip"
+          disabled={skinBusy}
           onPress={() => void handleImportClip()}
-          style={styles.secondaryButton}
+          style={[styles.secondaryButton, skinBusy && styles.disabled]}
         >
           <Text style={styles.secondaryButtonText}>Import clip</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Reload imported skin"
+          disabled={skinBusy}
           onPress={() => void handleReloadImported()}
-          style={styles.secondaryButton}
+          style={[styles.secondaryButton, skinBusy && styles.disabled]}
         >
           <Text style={styles.secondaryButtonText}>Reload</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Reset faceplate skin"
-          onPress={() => void handleResetSkin()}
-          style={styles.secondaryButton}
+          accessibilityLabel="Delete Imported Pack"
+          disabled={skinBusy}
+          onPress={() => void handleDeleteImportedPack()}
+          style={[styles.secondaryButton, skinBusy && styles.disabled]}
         >
-          <Text style={styles.secondaryButtonText}>Reset</Text>
+          <Text style={styles.secondaryButtonText}>Delete Imported Pack</Text>
         </Pressable>
       </View>
       {skinFeedback ? <Text style={styles.feedback}>{skinFeedback}</Text> : null}

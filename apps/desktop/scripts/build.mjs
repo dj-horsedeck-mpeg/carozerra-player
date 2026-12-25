@@ -80,6 +80,26 @@ fs.copyFileSync(
 );
 
 const repoRoot = path.resolve(root, "../..");
+const sharedStockSkinsDir = path.join(
+  repoRoot,
+  "packages",
+  "faceplate",
+  "assets",
+  "skins"
+);
+const distSkinsDir = path.join(distDir, "skins");
+fs.mkdirSync(distSkinsDir, { recursive: true });
+for (const fileName of ["carozerra-silver.webp", "carozerra-gunmetal.webp"]) {
+  const srcSkin = path.join(sharedStockSkinsDir, fileName);
+  if (!fs.existsSync(srcSkin)) {
+    throw new Error(`Missing stock skin asset: ${srcSkin}`);
+  }
+  const size = fs.statSync(srcSkin).size;
+  if (size > 256 * 1024) {
+    throw new Error(`Stock skin asset ${fileName} exceeds 256 KiB (${size} bytes)`);
+  }
+  fs.copyFileSync(srcSkin, path.join(distSkinsDir, fileName));
+}
 const localAssetsDir = path.join(root, "local-assets");
 const localClipsDir = path.join(localAssetsDir, "clips");
 

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
   Image,
   Pressable,
@@ -18,6 +18,7 @@ import {
   type MobileRuntime,
 } from "../playback/bootstrap";
 import type { SkinAsset } from "../skins/import";
+import { STOCK_SKIN_ASSETS } from "../skins/stock-assets";
 import { Oel } from "./Oel";
 import {
   buildAccessibleTargets,
@@ -51,18 +52,55 @@ export function Dashboard(props: DashboardProps) {
   const { runtime, skin, width, height, foreground } = props;
   const snapshot = usePlaybackSnapshot(runtime);
   const layout = useMemo(() => computeDashboardLayout(width, height), [width, height]);
+  const [imageFailedKey, setImageFailedKey] = useState<string | null>(null);
+  const [packClipIndex, setPackClipIndex] = useState(0);
+
+  useEffect(() => {
+    setPackClipIndex(skin?.kind === "pack" ? skin.activeClipIndex : 0);
+  }, [skin]);
+
+  const imageUri =
+    skin?.kind === "image"
+      ? skin.uri
+      : skin?.kind === "pack"
+        ? skin.imageUri
+        : null;
+
+  const imageKey =
+    skin?.kind === "stock"
+      ? `stock:${skin.id}`
+      : skin?.kind === "image"
+        ? `image:${skin.uri}`
+        : skin?.kind === "pack" && skin.imageUri
+          ? `pack:${skin.packId}:${skin.imageUri}`
+          : "svg";
+
+  const showImage =
+    skin !== null &&
+    imageFailedKey !== imageKey &&
+    (skin.kind === "image" ||
+      (skin.kind === "stock" && skin.id !== "svg") ||
+      (skin.kind === "pack" && skin.imageUri !== null));
 
   const bezelXml = useMemo(
     () => buildMobileBezelSvg({ rdmActive: snapshot.shuffle }),
     [snapshot.shuffle]
   );
 
+  const activePackClip =
+    skin?.kind === "pack" && skin.clips.length > 0
+      ? skin.clips[((packClipIndex % skin.clips.length) + skin.clips.length) % skin.clips.length]!
+      : null;
+
   const clipSession = useMemo<OelClipSession>(() => {
     if (skin?.kind === "lkd") {
       return new OelClipSession(skin.clip);
     }
+    if (activePackClip) {
+      return new OelClipSession(activePackClip.clip);
+    }
     return createOelClipSession(null);
-  }, [skin]);
+  }, [skin, activePackClip]);
 
   useEffect(() => {
     return () => {
@@ -84,11 +122,23 @@ export function Dashboard(props: DashboardProps) {
     [layout, snapshot]
   );
 
+  const handleControlPress = (control: string, action: DashboardAction) => {
+    if (
+      skin?.kind === "pack" &&
+      skin.clips.length > 1 &&
+      (control === "BAND" || control === "EQEX")
+    ) {
+      setPackClipIndex((prev) => (prev + 1) % skin.clips.length);
+      return;
+    }
+    dispatchSafely(runtime, action);
+  };
+
   const handleBackgroundPress = (event: GestureResponderEvent) => {
     const { locationX, locationY } = event.nativeEvent;
     const hit = mapTouchToControl(locationX, locationY, layout);
     if (!hit) return;
-    dispatchSafely(runtime, controlAction(hit, snapshot));
+    handleControlPress(hit.control, controlAction(hit, snapshot));
   };
 
   return (
@@ -103,11 +153,19 @@ export function Dashboard(props: DashboardProps) {
         pointerEvents="none"
         style={[styles.canvas, { width: layout.contentWidth, height: layout.contentHeight, left: layout.offsetX, top: layout.offsetY }]}
       >
-        {skin?.kind === "image" ? (
+        {showImage && imageUri ? (
           <Image
-            source={{ uri: skin.uri }}
+            source={{ uri: imageUri }}
             style={StyleSheet.absoluteFill}
             resizeMode="contain"
+            onError={() => setImageFailedKey(imageKey)}
+          />
+        ) : showImage && skin?.kind === "stock" && skin.id !== "svg" ? (
+          <Image
+            source={STOCK_SKIN_ASSETS[skin.id]}
+            style={StyleSheet.absoluteFill}
+            resizeMode="contain"
+            onError={() => setImageFailedKey(imageKey)}
           />
         ) : (
           <Bezel
@@ -138,18 +196,22 @@ export function Dashboard(props: DashboardProps) {
       </View>
 
       {targets.map((target, index) => {
-        const disabled = target.action.kind === "disabled";
+        const isClipCycle =
+          skin?.kind === "pack" &&
+          skin.clips.length > 1 &&
+          (target.control.control === "BAND" || target.control.control === "EQEX");
+        const disabled = !isClipCycle && target.action.kind === "disabled";
         return (
           <Pressable
             key={`${target.control.control}:${target.control.data ?? index}`}
             accessibilityRole="button"
-            accessibilityLabel={target.label}
+            accessibilityLabel={isClipCycle ? "Next pack clip" : target.label}
             accessibilityState={{
               disabled,
               selected: target.selected === true,
             }}
             disabled={disabled}
-            onPress={() => dispatchSafely(runtime, target.action)}
+            onPress={() => handleControlPress(target.control.control, target.action)}
             style={[
               styles.target,
               {

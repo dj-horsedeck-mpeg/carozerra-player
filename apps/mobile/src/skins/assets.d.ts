@@ -3,3 +3,8 @@ declare module "mobile-skin-assets" {
   const assets: readonly number[];
   export default assets;
 }
+
+declare module "*.webp" {
+  const asset: number;
+  export default asset;
+}

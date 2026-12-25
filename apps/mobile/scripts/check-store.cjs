@@ -3,8 +3,18 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 
 const APP_ROOT = path.resolve(__dirname, "..");
+const REPO_ROOT = path.resolve(APP_ROOT, "../..");
+const STOCK_SKIN_DIR = path.join(REPO_ROOT, "packages", "faceplate", "assets", "skins");
+const STOCK_SKIN_MAX_BYTES = 256 * 1024;
+const STOCK_SKIN_SPECS = [
+  { fileName: "carozerra-silver.webp", maxBytes: STOCK_SKIN_MAX_BYTES },
+  { fileName: "carozerra-gunmetal.webp", maxBytes: STOCK_SKIN_MAX_BYTES },
+];
+const METRO_HASH_NAME_RE = /^[a-f0-9]{32}$/i;
+const ASSET_EXT_RE = /\.(?:png|jpg|jpeg|webp|gif|svg|ttf|otf|woff|woff2|bmp|ico|heic|heif)$/i;
 
 const NODE_BUILTIN_NAMES = [
   "assert",
@@ -234,6 +244,13 @@ function checkSourcePath(errors, mapFile, rawSource) {
   }
 }
 
+function isAllowlistedStockSkinSourcePath(normalizedSource) {
+  return STOCK_SKIN_SPECS.some((spec) =>
+    normalizedSource.endsWith(`/packages/faceplate/assets/skins/${spec.fileName.toLowerCase()}`) ||
+    normalizedSource === `packages/faceplate/assets/skins/${spec.fileName.toLowerCase()}`
+  );
+}
+
 function checkSignedMap(errors, jsFile, mapFile) {
   let raw;
   try {
@@ -271,6 +288,10 @@ function checkSignedMap(errors, jsFile, mapFile) {
     checkSourcePath(errors, mapFile, source);
 
     if (typeof content !== "string" || content.length === 0) {
+      if (isAllowlistedStockSkinSourcePath(normalized)) {
+        // Metro omits sourcesContent for binary static image assets.
+        continue;
+      }
       addError(
         errors,
         mapFile,
@@ -349,13 +370,58 @@ function checkBundleJs(errors, distDir, jsFile) {
   }
 }
 
+function loadStockSkinAllowlist() {
+  const byHash = new Map();
+  const byFileName = new Map();
+  for (const spec of STOCK_SKIN_SPECS) {
+    const fullPath = path.join(STOCK_SKIN_DIR, spec.fileName);
+    if (!fs.existsSync(fullPath)) continue;
+    const data = fs.readFileSync(fullPath);
+    const sha256 = crypto.createHash("sha256").update(data).digest("hex");
+    const entry = {
+      fileName: spec.fileName,
+      maxBytes: spec.maxBytes,
+      bytes: data.length,
+      sha256,
+    };
+    byHash.set(sha256, entry);
+    byFileName.set(spec.fileName.toLowerCase(), entry);
+  }
+  return { byHash, byFileName };
+}
+
+function readExpoAssetExtensions(distDir) {
+  const extByRel = new Map();
+  for (const platform of ["android", "ios"]) {
+    const metaPath = path.join(distDir, platform, "metadata.json");
+    if (!fs.existsSync(metaPath)) continue;
+    try {
+      const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+      const assets = meta?.fileMetadata?.[platform]?.assets;
+      if (!Array.isArray(assets)) continue;
+      for (const item of assets) {
+        if (typeof item?.path === "string" && typeof item?.ext === "string") {
+          const rel = `${platform}/${normalizePath(item.path).replace(/^\/+/, "")}`.toLowerCase();
+          extByRel.set(rel, item.ext.toLowerCase());
+        }
+      }
+    } catch {
+      // Malformed metadata.json is ignored here; asset files are still audited directly.
+    }
+  }
+  return extByRel;
+}
+
 function checkAssets(errors, distDir, allFiles) {
+  const allowlist = loadStockSkinAllowlist();
+  const expoExts = readExpoAssetExtensions(distDir);
   let assets = 0;
   for (const file of allFiles) {
     const rel = toPosixRelative(distDir, file);
     const normalizedRel = rel.toLowerCase();
     const ext = path.extname(normalizedRel);
-    if (ext === ".map") continue;
+    const baseName = path.basename(rel);
+    if (ext === ".map" || ext === ".json" || isBundleFile(file)) continue;
     if (BANNED_ASSET_EXTENSIONS.has(ext)) {
       addError(
         errors,
@@ -363,6 +429,7 @@ function checkAssets(errors, distDir, allFiles) {
         "private-asset",
         `Bundled store artifact may not include private media/fixture asset (${ext}).`
       );
+      continue;
     }
     if (BANNED_ASSET_NAME_RE.test(normalizedRel)) {
       addError(
@@ -371,13 +438,65 @@ function checkAssets(errors, distDir, allFiles) {
         "private-asset",
         "Bundled artifact path contains a forbidden personal/brand asset name."
       );
+      continue;
     }
-    if (
+    const isAssetFile =
       normalizedRel.includes("/assets/") ||
       normalizedRel.startsWith("assets/") ||
-      [".png", ".jpg", ".jpeg", ".webp", ".gif", ".ttf", ".otf", ".woff", ".woff2"].includes(ext)
-    ) {
-      assets += 1;
+      ASSET_EXT_RE.test(normalizedRel);
+    if (!isAssetFile) continue;
+
+    assets += 1;
+    const data = fs.readFileSync(file);
+    const size = data.length;
+    const sha256 = crypto.createHash("sha256").update(data).digest("hex");
+    const expoExt = expoExts.get(normalizedRel);
+
+    if (size > STOCK_SKIN_MAX_BYTES) {
+      addError(
+        errors,
+        rel,
+        "asset-size-limit",
+        `Bundled asset exceeds the ${STOCK_SKIN_MAX_BYTES}-byte ceiling (${size} bytes).`
+      );
+      continue;
+    }
+
+    const byHash = allowlist.byHash.get(sha256);
+    if (!byHash) {
+      addError(
+        errors,
+        rel,
+        "unauthorized-asset",
+        `Unexpected asset "${rel}" is not one of the allowlisted Carozerra stock WebP skins.`
+      );
+      continue;
+    }
+    if (size > byHash.maxBytes) {
+      addError(
+        errors,
+        rel,
+        "asset-size-limit",
+        `Allowlisted asset "${byHash.fileName}" exceeds ${byHash.maxBytes} bytes (${size} bytes).`
+      );
+      continue;
+    }
+    if (expoExt && expoExt !== "webp") {
+      addError(
+        errors,
+        rel,
+        "unauthorized-asset",
+        `Allowlisted stock skin "${byHash.fileName}" must be emitted as webp (got "${expoExt}").`
+      );
+      continue;
+    }
+    if (!METRO_HASH_NAME_RE.test(baseName) && baseName.toLowerCase() !== byHash.fileName.toLowerCase()) {
+      addError(
+        errors,
+        rel,
+        "unauthorized-asset",
+        `Allowlisted stock skin content must use filename "${byHash.fileName}" (got "${baseName}").`
+      );
     }
   }
   return assets;
@@ -740,4 +859,7 @@ module.exports = {
   isSharedSourcePath,
   FORBIDDEN_TEXT_RULES,
   NODE_BUILTIN_NAMES,
+  STOCK_SKIN_SPECS,
+  STOCK_SKIN_MAX_BYTES,
+  loadStockSkinAllowlist,
 };

@@ -1,4 +1,9 @@
 import type { ItunesDiscoveryResult, KeyValueStore, LocalLibrarySnapshot } from "@carozerra/core";
+import {
+  DESKTOP_STOCK_SKINS,
+  type DesktopBuiltInSkinId,
+  type DesktopSkinSelection,
+} from "../shared/stock-skins.js";
 
 export type WizardStep = 1 | 2 | 3;
 
@@ -110,6 +115,8 @@ export interface SetupWizardDeps {
     clipsCount: number;
   }>;
   applyCustomSkinDataUrl: (dataUrl: string | null) => void;
+  getSelectedSkin?: () => { selection: DesktopSkinSelection; label: string };
+  selectStockSkin?: (id: DesktopBuiltInSkinId) => void;
   pickLkdFiles: () => Promise<number>;
   pickLkdFolder: () => Promise<number>;
   importDroppedLkdFiles: (files: Array<{ name: string; bytes: Uint8Array }>) => Promise<number>;
@@ -250,16 +257,26 @@ export class SetupWizardController {
         </div>
       `;
     } else {
+      const skinState = this.deps.getSelectedSkin?.() ?? {
+        selection: look.hasCustomSkin ? ("custom" as const) : ("silver" as const),
+        label: look.hasCustomSkin ? "Custom Imported Skin" : "2000s Silver Chrome",
+      };
       bodyHtml = `
-        <div style="color:#d6ecf5;font-weight:600;">Switch to the Pioneer Faceplate &amp; 83 Animated OEL Clips</div>
-        <div style="color:#8cb0c4;">Public installers ship the MIT vector faceplate &amp; 6 built-in animations. Click below to fetch and apply the classic Pioneer DEH-P7600MP skin + 83 animations automatically:</div>
+        <div style="color:#d6ecf5;font-weight:600;">Choose Your Faceplate Skin &amp; Animated OEL Clips</div>
+        <div style="color:#8cb0c4;">Carozerra includes two original, MIT-clean photorealistic skins plus a lightweight vector fallback. You can also import your own skin or .lkd animation pack:</div>
         <div class="wiz-row">
-          <button class="btn active" id="wiz-download-pack">Download &amp; Apply Pioneer Pack (1-Click)</button>
+          ${DESKTOP_STOCK_SKINS.map(
+            (s) =>
+              `<button class="btn ${skinState.selection === s.id ? "active" : ""}" data-wiz-skin="${s.id}">${escapeHtml(s.label)}${s.id === "silver" ? " (Default)" : ""}</button>`
+          ).join("")}
+          <button class="btn ${skinState.selection === "custom" ? "active" : ""}" id="wiz-pick-skin">Custom Imported Skin...</button>
+        </div>
+        <div class="wiz-row">
+          <button class="btn" id="wiz-download-pack">Download &amp; Apply Pioneer Pack (1-Click)</button>
           <button class="btn" id="wiz-pick-pack">Import Local Folder...</button>
           <button class="btn" id="wiz-open-carozerra">View on GitHub</button>
         </div>
         <div class="wiz-row">
-          <button class="btn" id="wiz-pick-skin">Choose Custom Skin (PNG/WebP)</button>
           <button class="btn" id="wiz-reset-skin">Reset Default Skin</button>
           <button class="btn" id="wiz-pick-clips">+ .lkd Clips</button>
           <button class="btn" id="wiz-pick-clip-folder">+ .lkd Folder</button>
@@ -271,7 +288,7 @@ export class SetupWizardController {
           <strong>Switch anytime:</strong> Click <code>OPEN</code> (or <code>G</code>) for the Clip Gallery, press <code>1–6</code> for presets, or <code>NAV ▲ ▼</code> (<code>↑</code>/<code>↓</code>) to cycle animations.
         </div>
         <div class="wiz-row">
-          <span class="badge ${look.hasCustomSkin ? "on" : ""}">Skin: ${look.hasCustomSkin ? "Custom Image" : "Built-in MIT SVG"}</span>
+          <span class="badge on">Skin: ${escapeHtml(skinState.label)}</span>
           <span class="badge on">${look.totalClips} OEL clip(s) loaded</span>
         </div>
       `;
@@ -439,6 +456,18 @@ export class SetupWizardController {
   }
 
   private bindStep3Events(): void {
+    this.deps.hostEl.querySelectorAll<HTMLElement>("[data-wiz-skin]").forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.dataset.wizSkin as DesktopBuiltInSkinId;
+        this.deps.selectStockSkin?.(id);
+        this.deps.kvStore.set("ui:storeLookPromptDone", true);
+        const label =
+          DESKTOP_STOCK_SKINS.find((s) => s.id === id)?.label ?? "2000s Silver Chrome";
+        this.statusNote = `Selected faceplate skin: ${label}.`;
+        this.deps.onFlash(label.toUpperCase());
+        void this.render();
+      };
+    });
     document.getElementById("wiz-open-carozerra")!.onclick = () => {
       void this.deps.openExternal("https://github.com/youxufkhan/carozerra");
     };

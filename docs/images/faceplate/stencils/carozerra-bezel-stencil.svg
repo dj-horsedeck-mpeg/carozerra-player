@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1559 503" width="1559" height="503">
+  <defs>
+    <linearGradient id="mChassisGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#384049"/>
+      <stop offset="16%" stop-color="#222830"/>
+      <stop offset="84%" stop-color="#171b21"/>
+      <stop offset="100%" stop-color="#0d1014"/>
+    </linearGradient>
+    <linearGradient id="mTrimGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6f7a86"/>
+      <stop offset="50%" stop-color="#9aa5b1"/>
+      <stop offset="100%" stop-color="#6a7582"/>
+    </linearGradient>
+    <linearGradient id="mAcrylicGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#151c24"/>
+      <stop offset="100%" stop-color="#090d12"/>
+    </linearGradient>
+    <linearGradient id="mBtnGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#303842"/>
+      <stop offset="100%" stop-color="#1b2027"/>
+    </linearGradient>
+    <radialGradient id="mKnobGrad" cx="42%" cy="38%" r="65%">
+      <stop offset="0%" stop-color="#8b96a3"/>
+      <stop offset="55%" stop-color="#414954"/>
+      <stop offset="100%" stop-color="#1c2128"/>
+    </radialGradient>
+    <radialGradient id="mRingGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="55%" stop-color="#1e242c"/>
+      <stop offset="88%" stop-color="#46505c"/>
+      <stop offset="100%" stop-color="#20262e"/>
+    </radialGradient>
+  </defs>
+
+  <rect x="6" y="6" width="1547" height="491" rx="28" fill="url(#mChassisGrad)" stroke="url(#mTrimGrad)" stroke-width="5"/>
+  <rect x="26" y="24" width="1507" height="455" rx="20" fill="none" stroke="#4d5764" stroke-width="1.8"/>
+  <rect x="330" y="74" width="760" height="302" rx="18" fill="url(#mAcrylicGrad)" stroke="#3f4a56" stroke-width="2.2"/>
+  <rect x="460" y="42" width="500" height="12" rx="6" fill="#07090c" stroke="#4a535e" stroke-width="1.2"/>
+
+  <rect x="488.9" y="146.8" width="590.3" height="181.6" rx="10" fill="#03060a" stroke="#12e0ff" stroke-opacity="0.45" stroke-width="2"/>
+  <rect data-oel-slot="true" x="498.9" y="156.8" width="570.3" height="161.6" rx="4" fill="#020508"/>
+
+  <circle cx="222.9" cy="251.0" r="86.1" fill="#0c1015" stroke="#12e0ff" stroke-opacity="0.45" stroke-width="2.5"/>
+  <g transform="translate(222.9, 251.0) rotate(70.0)">
+    <circle cx="0" cy="0" r="74.1" fill="url(#mKnobGrad)" stroke="#9da8b5" stroke-width="2"/>
+    <circle cx="0" cy="0" r="53.4" fill="none" stroke="#252c34" stroke-width="2"/>
+    <rect x="-3" y="-66.1" width="6" height="16" rx="3" fill="#12e0ff"/>
+  </g>
+  <text x="222.9" y="353.1" text-anchor="middle" fill="#7f93a3" font-family="sans-serif" font-size="12" font-weight="700">VOLUME</text>
+
+  <circle cx="1363.0" cy="256.0" r="102.4" fill="url(#mRingGrad)" stroke="#6c7785" stroke-width="2.2"/>
+  <circle cx="1363.0" cy="256.0" r="43.7" fill="url(#mBtnGrad)" stroke="#12e0ff" stroke-opacity="0.55" stroke-width="1.8"/>
+  <text x="1363.0" y="177.6" text-anchor="middle" fill="#12e0ff" font-size="14" font-family="sans-serif">&#9650;</text>
+  <text x="1363.0" y="346.4" text-anchor="middle" fill="#12e0ff" font-size="14" font-family="sans-serif">&#9660;</text>
+  <text x="1278.6" y="261.0" text-anchor="middle" fill="#12e0ff" font-size="14" font-family="sans-serif">&#9664;</text>
+  <text x="1447.4" y="261.0" text-anchor="middle" fill="#12e0ff" font-size="14" font-family="sans-serif">&#9654;</text>
+  <text x="1363.0" y="261.0" text-anchor="middle" fill="#d9f9ff" font-size="12" font-weight="700" font-family="sans-serif">&#9654;&#10073;&#10073;</text>
+
+  <g data-control="PRESET" data-preset="0">
+      <rect x="445.1" y="379.1" width="105.7" height="53.6" rx="7" fill="url(#mBtnGrad)" stroke="#5b6774" stroke-width="1.6"/>
+      <text x="497.9" y="411.9" text-anchor="middle" fill="#12e0ff" font-family="sans-serif" font-size="18" font-weight="700">1</text>
+    </g><g data-control="PRESET" data-preset="1">
+      <rect x="555.6" y="379.1" width="105.7" height="53.6" rx="7" fill="url(#mBtnGrad)" stroke="#5b6774" stroke-width="1.6"/>
+      <text x="608.5" y="411.9" text-anchor="middle" fill="#12e0ff" font-family="sans-serif" font-size="18" font-weight="700">2</text>
+    </g><g data-control="PRESET" data-preset="2">
+      <rect x="665.2" y="379.1" width="105.7" height="53.6" rx="7" fill="url(#mBtnGrad)" stroke="#5b6774" stroke-width="1.6"/>
+      <text x="718.1" y="411.9" text-anchor="middle" fill="#12e0ff" font-family="sans-serif" font-size="18" font-weight="700">3</text>
+    </g><g data-control="PRESET" data-preset="3">
+      <rect x="774.8" y="379.1" width="105.7" height="53.6" rx="7" fill="url(#mBtnGrad)" stroke="#5b6774" stroke-width="1.6"/>
+      <text x="827.7" y="411.9" text-anchor="middle" fill="#12e0ff" font-family="sans-serif" font-size="18" font-weight="700">4</text>
+    </g><g data-control="PRESET" data-preset="4">
+      <rect x="885.2" y="379.1" width="105.7" height="53.6" rx="7" fill="url(#mBtnGrad)" stroke="#5b6774" stroke-width="1.6"/>
+      <text x="938.1" y="411.9" text-anchor="middle" fill="#12e0ff" font-family="sans-serif" font-size="18" font-weight="700">5</text>
+    </g><g data-control="PRESET" data-preset="5">
+      <rect x="997.1" y="379.1" width="105.7" height="53.6" rx="7" fill="url(#mBtnGrad)" stroke="#5b6774" stroke-width="1.6"/>
+      <text x="1050.0" y="411.9" text-anchor="middle" fill="#12e0ff" font-family="sans-serif" font-size="18" font-weight="700">6</text>
+    </g>
+  <g data-control="TA">
+      <rect x="88.9" y="98.6" width="71.7" height="67.4" rx="8" fill="url(#mBtnGrad)" stroke="#5e6a77" stroke-width="1.8"/>
+      <text x="124.7" y="137.3" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">TA</text>
+    </g><g data-control="SOURCE">
+      <rect x="88.9" y="329.5" width="71.7" height="65.4" rx="8" fill="url(#mBtnGrad)" stroke="#5e6a77" stroke-width="1.8"/>
+      <text x="124.7" y="367.2" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">SRC</text>
+    </g><g data-control="TEXT">
+      <rect x="341.7" y="183.7" width="96.0" height="50.0" rx="8" fill="url(#mBtnGrad)" stroke="#5e6a77" stroke-width="1.8"/>
+      <text x="389.8" y="213.7" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">TEXT</text>
+    </g><g data-control="DISPLAY">
+      <rect x="341.7" y="276.8" width="96.0" height="50.0" rx="8" fill="url(#mBtnGrad)" stroke="#5e6a77" stroke-width="1.8"/>
+      <text x="389.8" y="306.8" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">DISP</text>
+    </g><g data-control="EQ">
+      <rect x="218.3" y="389.8" width="131.0" height="35.2" rx="8" fill="url(#mBtnGrad)" stroke="#5e6a77" stroke-width="1.8"/>
+      <text x="283.7" y="412.4" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">EQ</text>
+    </g><g data-control="AUDIO">
+      <rect x="1125.1" y="185.3" width="96.0" height="50.0" rx="8" fill="url(#mBtnGrad)" stroke="#5e6a77" stroke-width="1.8"/>
+      <text x="1173.1" y="215.3" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">AUDIO</text>
+    </g><g data-control="FUNCTION">
+      <rect x="1125.1" y="280.9" width="96.0" height="50.0" rx="8" fill="url(#mBtnGrad)" stroke="#5e6a77" stroke-width="1.8"/>
+      <text x="1173.1" y="310.9" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">FUNC</text>
+    </g><g data-control="OPEN">
+      <rect x="1368.8" y="87.5" width="46.8" height="33.2" rx="8" fill="url(#mBtnGrad)" stroke="#5e6a77" stroke-width="1.8"/>
+      <text x="1392.2" y="109.1" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">OPEN</text>
+    </g><g data-control="BAND">
+      <rect x="1417.1" y="106.7" width="121.6" height="67.9" rx="8" fill="url(#mBtnGrad)" stroke="#3ce7ff" stroke-width="1.8"/>
+      <text x="1477.9" y="145.7" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">BAND</text>
+    </g><g data-control="ENT">
+      <rect x="1412.5" y="337.0" width="131.0" height="55.3" rx="8" fill="url(#mBtnGrad)" stroke="#5e6a77" stroke-width="1.8"/>
+      <text x="1477.9" y="369.7" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">ENT</text>
+    </g><g data-control="EQEX">
+      <rect x="1222.3" y="390.8" width="112.2" height="30.2" rx="8" fill="url(#mBtnGrad)" stroke="#5e6a77" stroke-width="1.8"/>
+      <text x="1278.4" y="410.9" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">EQ-EX</text>
+    </g><g data-control="RDM">
+      <rect x="1113.1" y="388.3" width="99.8" height="35.2" rx="8" fill="url(#mBtnGrad)" stroke="#5e6a77" stroke-width="1.8"/>
+      <text x="1163.0" y="410.9" text-anchor="middle" fill="#b8f4ff" font-family="sans-serif" font-size="14" font-weight="700">RDM</text>
+    </g>
+</svg>

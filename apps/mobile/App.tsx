@@ -19,8 +19,9 @@ import {
 } from "./src/playback/bootstrap";
 import { PortraitScreen, type PortraitTab } from "./src/screens/Portrait";
 import {
-  loadBundledSkins,
-  loadImportedSkin,
+  DEFAULT_BUILT_IN_SKIN,
+  createStockSkinAsset,
+  loadSelectedSkin,
   type SkinAsset,
 } from "./src/skins/import";
 
@@ -28,7 +29,9 @@ function AppShell() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [runtime] = useState<MobileRuntime>(() => getMobileRuntime());
-  const [skin, setSkin] = useState<SkinAsset | null>(null);
+  const [skin, setSkin] = useState<SkinAsset | null>(() =>
+    createStockSkinAsset(DEFAULT_BUILT_IN_SKIN)
+  );
   const [activeTab, setActiveTab] = useState<PortraitTab>("playlists");
   const [searchQuery, setSearchQuery] = useState("");
   const [appState, setAppState] = useState(AppState.currentState);
@@ -51,15 +54,11 @@ function AppShell() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const imported = await loadImportedSkin().catch(() => null);
+      const selected = await loadSelectedSkin().catch(() =>
+        createStockSkinAsset(DEFAULT_BUILT_IN_SKIN)
+      );
       if (cancelled) return;
-      if (imported) {
-        setSkin(imported);
-        return;
-      }
-      const bundled = await loadBundledSkins().catch(() => []);
-      if (cancelled) return;
-      setSkin(bundled[0] ?? null);
+      setSkin(selected);
     })();
     return () => {
       cancelled = true;

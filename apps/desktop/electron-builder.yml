@@ -16,6 +16,8 @@ files:
   - dist/preload.cjs
   - dist/renderer.js
   - dist/index.html
+  - dist/skins/carozerra-silver.webp
+  - dist/skins/carozerra-gunmetal.webp
   - assets/carozerra.ico
   - package.json
   - "!**/*.map"
