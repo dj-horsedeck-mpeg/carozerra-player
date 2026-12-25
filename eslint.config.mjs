@@ -7,7 +7,11 @@ export default tseslint.config(
       "**/dist/**",
       "**/node_modules/**",
       "references/**",
-      "apps/mobile/**"
+      "apps/mobile/dist/**",
+      "apps/mobile/.expo/**",
+      "apps/mobile/ios/**",
+      "apps/mobile/android/**",
+      "apps/mobile/local-assets/**"
     ]
   },
   js.configs.recommended,

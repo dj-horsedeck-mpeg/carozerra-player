@@ -10,6 +10,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./mobile": {
+      "types": "./src/mobile.ts",
+      "default": "./src/mobile.ts"
     }
   },
   "scripts": {

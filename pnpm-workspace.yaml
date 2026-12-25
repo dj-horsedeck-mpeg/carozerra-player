@@ -2,6 +2,7 @@ packages:
   - "packages/*"
   - "apps/desktop"
   - "apps/companion"
+  - "apps/mobile"
 
 allowBuilds:
   electron: true

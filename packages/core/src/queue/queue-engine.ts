@@ -27,7 +27,7 @@ export interface PlaybackAdapter {
 }
 
 export interface QueueStateSnapshot {
-  queue: UnifiedTrack[];
+  queue: readonly UnifiedTrack[];
   currentIndex: number;
   currentTrack: UnifiedTrack | null;
   status: PlaybackStatus;
@@ -71,7 +71,7 @@ export function fisherYatesIndices(
  * Swaps PlaybackAdapters in-place across mixed sources without reloading UI/windows.
  */
 export class QueueEngine {
-  private queue: UnifiedTrack[] = [];
+  private queue: readonly UnifiedTrack[] = Object.freeze([]);
   private currentIndex = -1;
   private status: PlaybackStatus = "stopped";
   private positionMs = 0;
@@ -90,6 +90,7 @@ export class QueueEngine {
   private activeAdapter: PlaybackAdapter | null = null;
   private preparedNextKey: string | null = null;
   private playSeq = 0;
+  private nextLoadDelayMs = 0;
   private readonly adapters: PlaybackAdapter[] = [];
   private readonly listeners = new Set<Listener>();
 
@@ -114,7 +115,7 @@ export class QueueEngine {
 
   getState(): QueueStateSnapshot {
     return {
-      queue: this.queue.slice(),
+      queue: this.queue,
       currentIndex: this.currentIndex,
       currentTrack:
         this.currentIndex >= 0 ? (this.queue[this.currentIndex] ?? null) : null,
@@ -159,7 +160,8 @@ export class QueueEngine {
   }
 
   async setQueue(tracks: UnifiedTrack[], startIndex = 0): Promise<void> {
-    this.queue = tracks.slice();
+    // Queue membership changes only here. Share the immutable list across ticks.
+    this.queue = Object.freeze(tracks.slice());
     this.preparedNextKey = null;
     this.notice = undefined;
     if (!this.queue.length) {
@@ -208,6 +210,8 @@ export class QueueEngine {
     }
 
     const seq = ++this.playSeq;
+    const loadDelayMs = this.nextLoadDelayMs;
+    this.nextLoadDelayMs = 0;
     this.currentIndex = index;
     if (this.shuffle) {
       if (this.shuffleOrder.length !== this.queue.length) {
@@ -235,6 +239,10 @@ export class QueueEngine {
     }
 
     try {
+      if (loadDelayMs > 0) {
+        await new Promise<void>((resolve) => setTimeout(resolve, loadDelayMs));
+        if (seq !== this.playSeq) return;
+      }
       const resolved = await provider.resolvePlayback(track);
       if (seq !== this.playSeq) return;
 
@@ -337,6 +345,27 @@ export class QueueEngine {
     } catch {
       // Best-effort prewarm; actual transition will surface any error.
     }
+  }
+
+  /** Allow the lookahead prewarm to run again after a seek or source change. */
+  resetLookahead(): void {
+    this.preparedNextKey = null;
+  }
+
+  /**
+   * Debounce the next `playIndex` before it touches the network, so rapid skips
+   * collapse into one load. One-shot; pass 0 to clear an unconsumed delay.
+   */
+  deferNextLoad(ms: number): void {
+    this.nextLoadDelayMs = Math.max(0, ms);
+  }
+
+  /** Abandon a hung load so late results are ignored. */
+  abortPendingLoad(message: string): void {
+    this.playSeq++;
+    this.status = "error";
+    this.error = message;
+    this.emit();
   }
 
   async togglePlayPause(): Promise<void> {

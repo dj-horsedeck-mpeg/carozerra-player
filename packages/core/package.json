@@ -14,6 +14,10 @@
     "./personal": {
       "types": "./src/personal.ts",
       "default": "./src/personal.ts"
+    },
+    "./mobile": {
+      "types": "./src/mobile.ts",
+      "default": "./src/mobile.ts"
     }
   },
   "scripts": {

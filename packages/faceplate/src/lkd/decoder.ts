@@ -145,36 +145,92 @@ function sliceBmp(
   };
 }
 
-function safeGunzip(gz: Uint8Array, name: string): Uint8Array {
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  const stream = new Gunzip((chunk) => {
-    total += chunk.length;
-    if (total > MAX_LKD_DECOMPRESSED_BYTES) {
-      throw new Error(
-        `${name}: decompressed payload exceeds ${MAX_LKD_DECOMPRESSED_BYTES} bytes`
-      );
-    }
-    chunks.push(chunk);
-  });
-  for (let off = 0; off < gz.length; off += 65_536) {
-    const end = Math.min(gz.length, off + 65_536);
-    stream.push(gz.subarray(off, end), end >= gz.length);
-  }
-  const out = new Uint8Array(total);
+export interface LkdDecodeLimits {
+  maxOutputBytes?: number;
+  maxWidth?: number;
+  maxFrameHeight?: number;
+}
+
+// Deflate can expand about 1032:1 and fflate allocates a whole push at once,
+// so small input slices bound how far past the cap a single step can go.
+const GUNZIP_INPUT_STEP = 4096;
+/** Tar header (512) plus the 54-byte BMP header. */
+const BMP_HEADER_END = 566;
+
+function copyChunks(chunks: Uint8Array[], length: number): Uint8Array {
+  const out = new Uint8Array(length);
   let pos = 0;
   for (const c of chunks) {
-    out.set(c, pos);
+    if (pos >= length) break;
+    out.set(c.subarray(0, length - pos), pos);
     pos += c.length;
   }
   return out;
 }
 
+/** Reject oversized geometry as soon as the BMP header has been inflated. */
+function assertBmpHeader(
+  head: Uint8Array,
+  declaredFrames: number,
+  limits: Required<LkdDecodeLimits>,
+  name: string
+): void {
+  const bmp = head.subarray(512);
+  if (bmp[0] !== 0x42 || bmp[1] !== 0x4d) return; // sliceBmp reports this.
+  const width = readI32LE(bmp, 0x12);
+  const height = Math.abs(readI32LE(bmp, 0x16));
+  const frames = declaredFrames > 0 ? declaredFrames : Math.max(1, Math.floor(height / 64));
+  const frameHeight = height / frames;
+  if (
+    width <= 0 ||
+    width > limits.maxWidth ||
+    frameHeight > limits.maxFrameHeight ||
+    ((width * 3 + 3) & ~3) * height > limits.maxOutputBytes
+  ) {
+    throw new Error(`${name}: BMP dimensions ${width}x${height} exceed decode limits`);
+  }
+}
+
+function safeGunzip(
+  gz: Uint8Array,
+  declaredFrames: number,
+  limits: Required<LkdDecodeLimits>,
+  name: string
+): Uint8Array {
+  const tooLarge = () =>
+    new Error(`${name}: decompressed payload exceeds ${limits.maxOutputBytes} bytes`);
+  // The gzip trailer is untrusted, but rejects an honest oversized stream up front.
+  if (gz.length >= 18 && readU32LE(gz, gz.length - 4) > limits.maxOutputBytes) {
+    throw tooLarge();
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let headerChecked = false;
+  const stream = new Gunzip((chunk) => {
+    total += chunk.length;
+    if (total > limits.maxOutputBytes) throw tooLarge();
+    chunks.push(chunk);
+    if (!headerChecked && total >= BMP_HEADER_END) {
+      headerChecked = true;
+      assertBmpHeader(copyChunks(chunks, BMP_HEADER_END), declaredFrames, limits, name);
+    }
+  });
+  for (let off = 0; off < gz.length; off += GUNZIP_INPUT_STEP) {
+    const end = Math.min(gz.length, off + GUNZIP_INPUT_STEP);
+    stream.push(gz.subarray(off, end), end >= gz.length);
+  }
+  return copyChunks(chunks, total);
+}
+
 /**
- * Decode a Pioneer `.lkd` ("zLKD" + gzip + tar + 24-bit BMP) animation buffer
+ * Decode a `.lkd` ("zLKD" + gzip + tar + 24-bit BMP) animation buffer
  * into top-down RGBA frame buffers (typically 60 frames of 256x64).
  */
-export function decodeLkd(data: Uint8Array, name = "<lkd>"): LkdClip {
+export function decodeLkd(
+  data: Uint8Array,
+  name = "<lkd>",
+  limits: LkdDecodeLimits = {}
+): LkdClip {
   if (data.length < LKD_HEADER_BYTES) {
     throw new Error(`${name}: file too short (${data.length} bytes)`);
   }
@@ -184,7 +240,19 @@ export function decodeLkd(data: Uint8Array, name = "<lkd>"): LkdClip {
   }
   const version = readU32LE(data, 4);
   const declaredFrames = readU32LE(data, 0x10);
-  const tar = safeGunzip(data.subarray(LKD_HEADER_BYTES), name);
+  if (declaredFrames > MAX_LKD_FRAMES) {
+    throw new Error(`${name}: declares too many frames (${declaredFrames})`);
+  }
+  const tar = safeGunzip(
+    data.subarray(LKD_HEADER_BYTES),
+    declaredFrames,
+    {
+      maxOutputBytes: limits.maxOutputBytes ?? MAX_LKD_DECOMPRESSED_BYTES,
+      maxWidth: limits.maxWidth ?? MAX_LKD_WIDTH,
+      maxFrameHeight: limits.maxFrameHeight ?? MAX_LKD_HEIGHT,
+    },
+    name
+  );
   const bmp = extractFirstTarMember(tar, name);
   return sliceBmp(bmp, declaredFrames, version, name);
 }

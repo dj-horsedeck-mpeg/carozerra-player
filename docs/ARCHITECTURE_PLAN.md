@@ -6,10 +6,10 @@
 As documented in [README.md](../README.md), the repository already has a working Desktop baseline:
 - **Shared Core (`packages/core`) & Faceplate (`packages/faceplate`):** `.lkd` decoder, `256 × 64` OEL phosphor glow/scanline renderer, MIT-clean SVG vector faceplate, 18-control geometry (`RDM` Fisher-Yates shuffle included), `QueueEngine`, Spotify rate-limiter/cache, and `LocalMusicProvider` / `SpotifyPremiumProvider` / `AppleMusicProvider` (`MusicKit JS v3`) / `SubsonicProvider` (OpenSubsonic `1.16.1`) + `BUILD_FLAVOR=personal` stubs (`SpotifyFreeProvider`, `YouTubeMusicProvider`).
 - **Desktop (`apps/desktop`):** Castlabs Electron (`v45.2.1+wvcus`), iTunes/Apple Music folder & `Library.xml` auto-detect, HTTP byte-range streaming, PKCE loopback OAuth (`127.0.0.1:43821/callback`), Clip Gallery, and VMP packaging script (`apps/desktop/scripts/package-vmp.mjs`).
-- **Pending Stubs:** `apps/mobile` placeholder, `apps/companion` (not yet scaffolded), and the `apps/desktop` packaging validation for release artifacts.
+- **Implemented Mobile Baseline (Phase 3B):** `apps/companion` (OpenSubsonic `1.16.1`) and the store-safe Expo SDK 55 mobile client in `apps/mobile` (portrait library/offline UI + landscape OEL dashboard, single `expo-audio` playback owner, BYOS server profiles, runtime skin/`.lkd` import, and store-bundle scanner). CarPlay/Android Auto native modules remain Phase 4.
 
 ### 1.2 Finalized Architectural Decisions
-1. **Stack:** **Shared TypeScript Core (`packages/core`) + Castlabs Electron Desktop (`apps/desktop`) + Expo / React Native (`react-native-nitro-player`) Mobile/CarPlay/Android Auto (`apps/mobile`)** (`pnpm` workspace monorepo).
+1. **Stack:** **Shared TypeScript Core (`packages/core`) + Castlabs Electron Desktop (`apps/desktop`) + Expo SDK 55 / React Native (`expo-audio`, `react-native-svg`) Mobile (`apps/mobile`)** for Phase 3B, with CarPlay/Android Auto templates and native audio/browse modules added in Phase 4 (`pnpm` workspace monorepo).
 2. **Distribution & Compliance:** **Dual-mode build flavors (`BUILD_FLAVOR=store` vs. `BUILD_FLAVOR=personal`)**.
    - Public GitHub Releases (`.exe`) and App Store / Google Play builds strictly use `BUILD_FLAVOR=store` (MIT SVG faceplate, 6 procedural `.lkd` clips, runtime drag-and-drop custom skin/clip import, zero `yt-dlp`/scraping, zero Pioneer photos/trademarks).
 3. **Server Strategy ($0 Cost & Interoperability):**
@@ -187,10 +187,10 @@ Every endpoint responds under `/rest/<endpoint>` and `/rest/<endpoint>.view` in 
 ## 7. Mobile, CarPlay & Apple App Store Compliance Blueprint (Phases 3B–4)
 
 ### 7.1 Expo React Native Stack & OEL Faceplate Performance
-- **Audio & Car Engine:** `apps/mobile` builds on Expo + `react-native-nitro-player` (matching `aurral-pocket`), using Expo config plugins (`with-background-audio.js`, `with-car-audio.js`).
+- **Audio & Car Engine (Phase 3B delivered):** `apps/mobile` builds on Expo SDK 55 + `expo-audio` (one headless `createAudioPlayer(null, { updateInterval: 500 })` adapter with lock-screen metadata/controls, 20 s lookahead preload, stale load/finish guards) and `expo-secure-store` / AsyncStorage. `app.config.ts` declares background playback with microphone/recording disabled and `NSLocalNetworkUsageDescription`; `modules/backup-exclusion` is an Apple-only local Expo module for `isExcludedFromBackup`. Phase 4 adds the CarPlay/Android Auto config plugin (`with-car-audio.js`) and native browse/session bridge.
 - **Portrait vs. Landscape Dashboard Mode:**
   - **Portrait:** Library, Playlists, Search, Offline Downloads, and BYOS Server / Source setup.
-  - **Landscape (Dashboard Mount Mode):** Full-screen interactive Pioneer SVG faceplate + `@shopify/react-native-skia` `256 × 64` pixel buffer + bloom/scanlines + `expo-keep-awake` (and immersive fullscreen + `FLAG_KEEP_SCREEN_ON` on Android head units).
+  - **Landscape (Dashboard Mount Mode, delivered in Phase 3B):** Full-screen interactive original SVG faceplate (or validated imported PNG/JPEG/WebP skin) contain-fitted to `1559×503`, `256×64` OEL rendered as grouped integer-cell SVG paths per intensity at <=15 fps with elapsed-time frame skipping and bounded cache, synthetic fallback on `.lkd` decode failure, normalized touch inversion rejecting letterbox taps, all 18 Geometry hitboxes as accessible non-overlapping targets, black HUD cutouts + clipped pixel-font ticker, `expo-keep-awake` only while foreground, and cleanup on rotation/background/dispose. `@shopify/react-native-skia` remains a future optimization only if dense clips need profiling on low-end phones.
 - **CarPlay Template Structure (Apple-Compliant):**
   - **4 `CPTabBarTemplate` tabs:** `Home` (Recent + Mixes/Presets), `Playlists` (Pinned + Offline-available fallback when disconnected), `Library` (Shuffle, Artists `A–Z`/`#` with two-level letter push past `200`/`500` items, Albums, Radio), `Downloaded` (Shuffle Downloaded + offline albums).
   - **`CPNowPlayingTemplate.shared`:** Favorite star/heart, Shuffle, Repeat, Radio/Mix continuation, `Up Next` queue, and `Album` jump.
@@ -237,12 +237,16 @@ Every endpoint responds under `/rest/<endpoint>` and `/rest/<endpoint>.view` in 
   - **3A.2:** Build `apps/companion` (Hono + SQLite OpenSubsonic `1.16.1` server): exposes Local/iTunes libraries, `ffmpeg`/`music-metadata` verification, `stream`/`download`/`getCoverArt`, `getLyricsBySongId`, `savePlayQueue`/`getPlayQueue`, and optional `personal`-mode Spotify Free/YTM resolvers.
 - **Exit Criteria:** `carozerra-player` Desktop, `adrbn/aura` (iPhone/CarPlay), and `aurral-pocket` all connect to `apps/companion` and stream/browse/scrobble interoperably.
 
-### Phase 3B — Mobile App (`apps/mobile`: iOS & Android Portrait + Landscape Faceplate)
-- **Deliverables:**
-  - Scaffold `apps/mobile` (Expo + `react-native-nitro-player` + `with-background-audio.js`).
-  - Portrait UI (`Local`/`MPMediaLibrary`/`MediaStore`, `SubsonicProvider`, `SpotifyPremiumProvider` PKCE, `AppleMusicProvider`, lookahead `audio-cache` + `saved-library` with `isExcludedFromBackup`).
-  - Landscape Dashboard Mode: `@shopify/react-native-skia` `256 × 64` OEL renderer + interactive Pioneer SVG faceplate + `expo-keep-awake`.
-- **Exit Criteria:** Background/lock-screen playback and offline caching work reliably on iOS & Android; rotating to landscape switches cleanly into the interactive Pioneer faceplate.
+### Delivered: Phase 3B — Mobile App (`apps/mobile`: iOS & Android Portrait + Landscape Faceplate)
+- **Delivered (Phase 3B M1–M4):**
+  - Store-safe Expo SDK 55 manifest/config (`BUILD_FLAVOR=store` default; local-only `personal` rejected inside EAS; `.personal` identifiers; `expo-audio` background playback with microphone/recording false; `expo-secure-store`; LAN usage description). Shared `./mobile` exports keep core/faceplate free of Node/DOM/web-widget imports; Metro resolves workspace TS sources and maps `mobile-skin-assets` to an empty store module.
+  - Portrait tabs (Connection/Settings, Playlists, Albums, Search, Local, Downloads) with paged virtualized lists, loading/empty/error states, debounced stale-search cancellation, a persistent accessible Now Playing bar, and local-only launch.
+  - Landscape dashboard: contain-fit `1559×503`, normalized touch inversion with letterbox rejection, all 18 Geometry hitboxes mapped to serialized controller commands (transport, RDM shuffle state, queue presets) with disabled unsupported actions, and non-overlapping accessible targets.
+  - OEL renderer: validated `.lkd` input/frame/decompression limits, bounded 256×64 frame window cache, integer-cell SVG paths grouped by intensity, synthetic fallback, elapsed-time 15 fps scheduler that skips missed frames and pauses off-screen/background, and clipped time-based pixel ticker.
+  - Playback/storage: framework-free `MobilePlaybackController` with stable occurrence IDs, serialized commands, revisioned snapshots, seeded RDM navigator, restore-paused persistence, single `expo-audio` owner with lock-screen metadata/preload/stale-generation guards; OpenSubsonic `1.16.1` client with `u/t/s` + `apiKey` + TLS-only `p=enc:`, HTTPS/private-LAN URL normalization, identity-checked LAN failover, and secrets only in SecureStore; resumable foreground offline queue with opaque `.part` validation before atomic rename, iOS backup exclusion (fail-closed) and server-partition purge.
+  - Runtime skin import (strict PNG/JPEG/WebP magic checks + validated `.lkd` clips, bounded reads, persisted pointer, reset) and `scripts/check-store.cjs` scanner auditing JS/Hermes bundles, source maps, assets, and generated iOS/Android permissions/services. Tests use Node Vitest with fake ports and synthetic `.lkd` fixtures only.
+- **Platform verification notes:** Windows generated and verified the Android native project; `expo prebuild` on Windows skips iOS native generation (use macOS/Linux or EAS for `ios/`, then inspect `Info.plist`). Expo Go supports SVG/rotation/basic streaming but disables iOS saved downloads (no backup-exclusion module) and is not proof of reliable >5-minute/two-boundary lock-screen playback. Real-device tests, airplane-mode offline restart, and a release archive inspection remain required before sign-off.
+- **CarPlay/Android Auto remain Phase 4:** no native templates, entitlements, or `MediaBrowserService` are included yet; the serialized controller/snapshot seam is preserved for that bridge.
 
 ### Phase 4 — Apple CarPlay, Android Auto & App Store Submission
 - **Deliverables:**

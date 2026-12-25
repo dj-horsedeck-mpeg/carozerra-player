@@ -1,0 +1,49 @@
+{
+  "name": "@carozerra/mobile",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "main": "index.ts",
+  "expo": {
+    "autolinking": {
+      "exclude": ["expo-dev-client", "expo-dev-launcher", "expo-dev-menu", "expo-dev-menu-interface"]
+    }
+  },
+  "scripts": {
+    "eas-build-pre-install": "node scripts/development-client.cjs",
+    "start": "expo start",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint index.ts App.tsx app.config.ts src tests modules bench",
+    "test": "vitest run",
+    "test:android": "expo export --platform android --clear --output-dir .expo/android-smoke"
+  },
+  "dependencies": {
+    "@carozerra/core": "workspace:*",
+    "@carozerra/faceplate": "workspace:*",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/netinfo": "11.5.2",
+    "expo": "55.0.27",
+    "expo-asset": "55.0.17",
+    "expo-audio": "55.0.15",
+    "expo-crypto": "55.0.16",
+    "expo-dev-client": "55.0.36",
+    "expo-document-picker": "55.0.14",
+    "expo-file-system": "55.0.23",
+    "expo-keep-awake": "55.0.8",
+    "expo-modules-core": "55.0.25",
+    "expo-secure-store": "55.0.15",
+    "react": "19.2.0",
+    "react-native": "0.83.6",
+    "react-native-safe-area-context": "5.6.2",
+    "react-native-svg": "15.15.3"
+  },
+  "devDependencies": {
+    "@babel/core": "7.28.6",
+    "@expo/plist": "0.5.4",
+    "@types/node": "22.15.30",
+    "@types/react": "19.2.2",
+    "babel-preset-expo": "55.0.23",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}

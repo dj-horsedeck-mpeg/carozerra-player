@@ -1172,7 +1172,7 @@ async function bootstrap(): Promise<void> {
     getProvider: (source) =>
       source === "queue" ? undefined : registry.get(source),
     getSearchQuery: () => searchInput.value.trim(),
-    getQueueTracks: () => queue.getState().queue,
+    getQueueTracks: () => queue.getState().queue.slice(),
     getState: (): SourceRefreshState => ({
       playlists,
       activePlaylistId,
@@ -1268,7 +1268,7 @@ async function bootstrap(): Promise<void> {
       widget.flash(snap.error, 2500);
     }
     if (activeSource === "queue") {
-      visibleTracks = snap.queue;
+      visibleTracks = snap.queue.slice();
     }
     renderSourceTabs();
     renderDrawerLists();

@@ -20,7 +20,7 @@
 | **YouTube Music** | **Implemented (`personal`)** | **Untested live** (author does not use YouTube Music). Gated to `BUILD_FLAVOR=personal` via hidden Electron window (`ytm-bridge.ts`). |
 | **Spotify (Free) Scraper** | **Implemented (`personal`)** | **Untested live / Experimental.** Locked behind an explicit opt-in toggle (*"Experimental Bridge — Throwaway Free Account Only"*) so you never sign a paid Premium account into it by mistake. |
 | **Subsonic / Aurral / Companion Server** | **Implemented (Desktop + Companion)** | **Tested against Navidrome + local companion integration tests.** Desktop `SubsonicProvider` supports `u`/`t`/`s`, `p=enc:`, `apiKey`, LAN failover, playlists/albums/search/lyrics/streams, and scrobbles. The optional self-hosted Hono + SQLite OpenSubsonic `1.16.1` server in `apps/companion` mirrors local/iTunes libraries for Desktop, Aura/CarPlay, and aurral-pocket. |
-| **iOS, Android & CarPlay** | **Stub / Planned** | Placeholder `apps/mobile` directory; scheduled for Phases 3–4 (see [Architecture Plan](./docs/ARCHITECTURE_PLAN.md)). |
+| **iOS & Android Mobile (`apps/mobile`, Phase 3B)** | **Implemented (Expo SDK 55)** | Portrait tabs (Connection/Playlists/Albums/Search/Local/Downloads), landscape `1559×503` dashboard with `256×64` OEL renderer and all 18 controls, `expo-audio` playback/lock-screen controls, resumable offline queue with iOS backup exclusion, and runtime PNG/JPEG/WebP/`.lkd` skin import. Verified with Node tests + Android Expo export/prebuild and store-bundle scanner; CarPlay/Android Auto remain Phase 4. See [apps/mobile/README.md](./apps/mobile/README.md). |
 
 ---
 
@@ -126,6 +126,14 @@ pnpm --filter @carozerra/companion dev
 ```
 The CLI prints a LAN URL like `http://192.168.1.20:4533` — enter that URL (or `http://127.0.0.1:4533` for Desktop) as a Subsonic server in Carozerra Desktop, Aura, or aurral-pocket with the same username/password (or set `COMPANION_API_KEY` for `apiKey` auth). See [apps/companion/README.md](./apps/companion/README.md) for env vars, ffmpeg transcoding, and firewall tips.
 
+### Mobile Preview (`apps/mobile`, SDK 55 Expo Go + Companion)
+The phone app is a store-safe BYOS OpenSubsonic client for iOS and Android. For the fastest live preview, start the companion above, then in a second PowerShell window:
+```powershell
+$env:BUILD_FLAVOR = "store"
+pnpm --filter @carozerra/mobile exec expo start --go
+```
+Scan the QR code in **Expo Go (SDK 55)** on the same Wi-Fi, open **Settings**, and enter the companion LAN URL (e.g. `http://192.168.1.20:4533`) with `COMPANION_USER` / `COMPANION_PASS` (or `COMPANION_API_KEY`). Rotate to landscape for the interactive OEL dashboard. **Expo Go caveats:** iOS saved offline downloads are disabled without the native backup-exclusion module, and Expo Go does not prove reliable >5-minute/two-boundary lock-screen playback. Use a development/release build for native config and device tests. On Windows, `expo prebuild` generates Android locally; iOS native generation requires macOS/Linux or EAS. See [apps/mobile/README.md](./apps/mobile/README.md) for details and store-scanner commands.
+
 ---
 
 ## Pioneer Faceplate Controls
@@ -161,9 +169,9 @@ See [docs/ARCHITECTURE_PLAN.md](./docs/ARCHITECTURE_PLAN.md) for the full techni
 - **v0.2.0 Release — OpenSubsonic `1.16.1` Support:** Adds the OpenSubsonic `1.16.1` client (`SubsonicProvider`) to Carozerra Desktop and the optional self-hosted OpenSubsonic `1.16.1` companion server (`apps/companion`) for serving your local/iTunes library to Desktop, Aura/CarPlay, and aurral-pocket.
 - **Phase 3A.1 — OpenSubsonic `1.16.1` Client (`SubsonicProvider`):** Bring-your-own Navidrome / Aurral / any OpenSubsonic server in the Library drawer, with salted token + `p=enc:` + `apiKey` auth, optional LAN-URL failover, `search3`, albums/playlists, lossless or bitrate-capped streams, synced lyrics, and non-fatal scrobbles. Verified against `demo.navidrome.org`.
 - **Phase 3A.2 — Companion OpenSubsonic `1.16.1` Server (`apps/companion`):** Optional self-hosted Hono + SQLite server scanning local/iTunes libraries, importing `Library.xml` playlists, serving HTTP `206` Range streams with optional ffmpeg MP3/AAC transcoding, and interoperating with Carozerra Desktop, Aura/CarPlay, and aurral-pocket via `u/t/s`, `p=enc:`, and `apiKey` auth.
+- **Phase 3B — Mobile App (`apps/mobile`):** Expo SDK 55 portrait library tabs + landscape dashboard OEL faceplate (`256×64` SVG integer cells, bounded frame cache, 15 fps elapsed-time scheduler), single `expo-audio` playback owner with lock-screen metadata/preload/lookahead, OpenSubsonic BYOS auth/secure persistence/LAN failover, resumable offline downloads (Apple-only backup-exclusion local Expo module; Android foreground service), validated runtime skin/`.lkd` import, conditional layout with safe-area/rotation cleanup, and `scripts/check-store.cjs` store-bundle/native scanner. CarPlay/Android Auto remain Phase 4.
 
 ### Up Next
-- **Phase 3B — iOS & Android Mobile App (`apps/mobile`):** Portrait library view + landscape dashboard Pioneer faceplate mode, background/lock-screen playback, and offline audio caching.
 - **Phase 4 — Apple CarPlay & Android Auto:** CarPlay `CPTabBarTemplate` / `CPListTemplate` / `CPNowPlayingTemplate` integration, Android Auto `MediaBrowserService`, and App Store / Play Store `BUILD_FLAVOR=store` builds.
 - **Phase 5 — Custom Skins, Synced Lyrics & Cross-Platform Installers:** `.lrc` + LRCLIB synced lyrics on the OEL `TEXT` ticker, community skin-pack manifests, and macOS/Linux installers (`.dmg`, `.AppImage`, `.deb`).
 

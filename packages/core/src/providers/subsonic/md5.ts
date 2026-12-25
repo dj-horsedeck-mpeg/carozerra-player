@@ -1,7 +1,7 @@
 /**
  * Minimal, runtime-agnostic MD5 (RFC 1321) used only for Subsonic `u/t/s`
  * token authentication. Implemented from the public specification so
- * `packages/core` stays free of `node:crypto` / WebCrypto and works in
+ * `packages/core` stays free of native crypto modules and works in
  * Node, Electron, and React Native Hermes.
  *
  * Clean-room note: this is a direct transcription of the published

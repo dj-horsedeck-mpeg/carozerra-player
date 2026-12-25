@@ -8,6 +8,7 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
+    "bench:phase3b": "vitest run --config vitest.phase3b.ts --reporter=dot",
     "build:desktop": "pnpm --filter @carozerra/desktop build",
     "dev:desktop": "pnpm --filter @carozerra/desktop dev",
     "dev:companion": "pnpm --filter @carozerra/companion dev",

@@ -67,7 +67,7 @@ export const PRESET_HW = 0.0339;
 export const PRESET_HH = 0.0533;
 
 /**
- * 17-control normalized DEH-P7600MP hitbox table (matching Geometry.kt).
+ * Normalized head-unit hitbox table (matching Geometry.kt).
  * Order matters: rectangular edge buttons take precedence over knob circles
  * (e.g., ENT wedge overlaps the nav ring corner).
  */

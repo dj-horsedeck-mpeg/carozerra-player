@@ -8,6 +8,11 @@ out/
 .env
 apps/desktop/local-assets/
 apps/companion/data/
+apps/mobile/local-assets/
+apps/mobile/ios/
+apps/mobile/android/
+apps/mobile/.expo/
+apps/mobile/dist/
 *.png
 !docs/**/*.png
 !assets/**/*.png

@@ -54,7 +54,7 @@ export interface LocalLibrarySnapshot {
 }
 
 /**
- * Runtime-injected gateway so packages/core never imports node:fs or electron.
+ * Runtime-injected gateway so packages/core never imports platform filesystem or desktop runtime modules.
  */
 export interface LocalLibraryGateway {
   getLibrary(): Promise<LocalLibrarySnapshot>;
